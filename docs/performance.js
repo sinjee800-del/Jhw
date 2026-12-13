@@ -109,7 +109,7 @@ function render(){
  $('postbackup').disabled=!rows.length;
  renderStrategy();
 }
-root.marketPerformance={reportRows:()=>rows.map(({title,published,type,category,views,search})=>({title,published,type,category,views,search})),dashboard:()=>{const t=Date.now();return summarize(rows.filter(r=>{const p=Date.parse(r.published+':00+09:00');return p>=t-30*86400000&&p+86400000<=t;}));}};
+root.marketPerformance={backupAdapter:{key:KEY,read:()=>({schema:1,posts:rows}),validate:d=>({schema:1,posts:cleanList(d)}),ready:()=>storageOK},reportRows:()=>rows.map(({title,published,type,category,views,search})=>({title,published,type,category,views,search})),dashboard:()=>{const t=Date.now();return summarize(rows.filter(r=>{const p=Date.parse(r.published+':00+09:00');return p>=t-30*86400000&&p+86400000<=t;}));}};
 $('postform').onsubmit=e=>{
  e.preventDefault();
  try{

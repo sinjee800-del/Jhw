@@ -6,6 +6,11 @@ from email.utils import format_datetime
 from concurrent.futures import ThreadPoolExecutor
 from engine import KST, date_of, news_items
 FEEDS={
+ '일본은행 주요 발표':'https://www.boj.or.jp/en/rss/whatsnew.xml',
+ '일본은행 통계':'https://www.boj.or.jp/en/rss/statistics.xml',
+ '영란은행 주요 발표':'https://www.bankofengland.co.uk/rss/news',
+ '영란은행 통계':'https://www.bankofengland.co.uk/rss/statistics',
+ '캐나다 중앙은행 보도자료':'https://www.bankofcanada.ca/content_type/press-releases/feed/',
  '고용노동부 정책자료':'https://www.moel.go.kr/rss/policy.do',
  '고용노동부 입법·행정예고':'https://www.moel.go.kr/rss/lawinfo.do',
  '유럽중앙은행 주요 발표':'https://www.ecb.europa.eu/rss/press.html',

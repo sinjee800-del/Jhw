@@ -58,6 +58,8 @@ jobs:
           node test_search_traffic.js
           node --check docs/growth.js
           node test_growth.js
+          node --check docs/backup.js
+          node test_backup.js
           node --check docs/pwa.js
           python build_pwa.py
           node --check docs/sw.js

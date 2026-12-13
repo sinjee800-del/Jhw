@@ -60,6 +60,8 @@ jobs:
           node test_growth.js
           node --check docs/backup.js
           node test_backup.js
+          node --check docs/preflight.js
+          node test_preflight.js
           node --check docs/pwa.js
           python build_pwa.py
           node --check docs/sw.js

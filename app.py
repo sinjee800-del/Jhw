@@ -1,4 +1,5 @@
 import os, json
+from pipeline import candidates_for, top_picks, work_packet
 from verification import audit, worksheet, CHECKS
 from momentum import signals
 from competition import analyze_titles, gap_prompt
@@ -11,13 +12,15 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.9')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.0')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
     try: return os.getenv(name) or st.secrets.get(name,'')
     except Exception: return os.getenv(name,'')
 with st.sidebar:
+    st.header('운영 메뉴')
+    page=st.radio('화면 모드',['오늘의 통합 작업실','상세 분석 도구'],key='workspace_mode')
     st.header('연동 설정')
     kid=secret('NAVER_CLIENT_ID'); sk=secret('NAVER_CLIENT_SECRET')
     live=bool(kid and sk)
@@ -29,13 +32,18 @@ with st.sidebar:
     st.link_button('크리에이터 어드바이저','https://creator-advisor.naver.com/naver_blog/jhw93_/trends')
     st.caption('크리에이터 어드바이저 로그인 통계와 직접 연결되지 않습니다.')
 client=Hub(kid,sk)
-with st.expander('① 관심 분야 및 기존 글 설정',expanded=True):
+if page=='오늘의 통합 작업실':
+    st.subheader('오늘의 통합 작업실')
+    st.caption('이슈 수집 → 중복 검사 → 추천 TOP 5 → 원문 확인 → 원고 작업지 저장. 상세 기능은 사이드바에서 선택하세요.')
+with st.expander('① 관심 분야 및 기존 글 설정',expanded='radar' not in st.session_state):
     seeds=st.text_area('검색할 주제 (한 줄에 하나, 최대 10개)','\n'.join(DEFAULT[:10]),height=170)
     posts=st.text_area('이미 발행한 글 제목 또는 핵심 키워드 (한 줄에 하나)',placeholder='젠슨 황 GPU 임대 선언\n2027년 국민연금 인상',height=100)
     auto=st.checkbox('내 블로그 공개 RSS 제목으로 중복 검사',value=True)
     blog_id=st.text_input('블로그 ID','jhw93_',disabled=not auto)
     hide=st.checkbox('중복 후보 숨기기',value=False)
     run=st.button('이슈 후보 발굴',type='primary',use_container_width=True)
+if page=='오늘의 통합 작업실':
+    run=st.button('오늘의 이슈 새로 수집',type='primary',use_container_width=True,key='quick_collect') or run
 if run:
     st.session_state.pop('radar',None)
     queries=lines(seeds)[:10]
@@ -57,7 +65,7 @@ if run:
                     try: raw.extend(client.search('news',q,40)['items'])
                     except (RuntimeError,KeyError,TypeError) as e: errors.append(f'{q}: {e}')
             items=news_items(raw)
-        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts,'own':own,'own_error':own_error}
+        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts,'own':own,'own_error':own_error,'blog_id':blog_id}
 current_candidates=[]
 if 'radar' in st.session_state:
     d=st.session_state['radar']; items=d['items']; asof=d['asof']
@@ -76,14 +84,42 @@ if 'radar' in st.session_state:
         with st.expander(f'내 블로그 최근 공개 글 {len(own)}개'):
             for j,p in enumerate(own,1):
                 st.write(p['title']); st.link_button(f'기존 글 {j}',p['url'])
-    candidates=keywords_from([a for a in items if a['date'] and 0 <= (asof-a['date']).total_seconds() <= 48*3600],d['queries']); results=rank(items,candidates,lines(posts)+[p['title'] for p in own],asof)
-    for r in results:
-        near=near_posts(r['keyword'],own)
-        r['related']=near
-        if near and not r['duplicate']: r['score']=max(0,r['score']-35)
-        r['duplicate']=list(dict.fromkeys(r['duplicate']+[p['title'] for p in near]))
-    results.sort(key=lambda r:(r['score'],r['recent'],r['total']),reverse=True)
+    results=candidates_for(items,d['queries'],lines(posts),own,asof)
     current_candidates=results
+    if page=='오늘의 통합 작업실':
+        st.subheader('② 오늘의 추천 글감')
+        demo_mode=d['mode']=='예제 데이터'
+        st.caption(f"수집 기준: {asof:%Y-%m-%d %H:%M} KST · {d['mode']}")
+        if demo_mode: st.warning('가상 예제입니다. 실제 이슈로 발행하지 마세요.')
+        if d.get('errors'): st.warning('일부 출처 수집 실패 — 추천 표본이 제한됩니다.')
+        if d.get('own_error'): st.warning('최근 글 자동 중복 검사를 완료하지 못했습니다. 직접 입력한 제목도 확인하세요.')
+        if not own: st.caption('최근 글 RSS 표본 없음. 전체 과거 글의 중복 여부는 별도 확인이 필요합니다.')
+        use_history=st.checkbox('세션의 유입 검색어 분석 반영',value=True,key='quick_history')
+        traffic=st.session_state.get('keyword_stats',[]) if use_history else []
+        picks=top_picks(results,traffic,asof)
+        if not picks:
+            st.info('추천 조건에 맞는 글감이 없습니다. 수집 결과 또는 기존 글 설정을 확인하세요.')
+        else:
+            st.caption('기획점수와 기사 중복도에 따른 추천입니다. 실제 검색량이나 조회수 예측이 아닙니다.')
+            for i,row in enumerate(picks,1):
+                with st.container(border=True):
+                    st.write(f"{i}위 · {row['keyword']} · {row['priority']}점")
+                    st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 48시간 {row['total']}건")
+                    st.progress(row['priority']/100)
+                    if row['momentum']: st.caption('뉴스 증가 신호: '+row['momentum']['label'])
+            chosen_quick=st.selectbox('작성할 추천 주제',[r['keyword'] for r in picks],key='quick_topic')
+            pick=next(r for r in picks if r['keyword']==chosen_quick)
+            st.subheader('③ 출처 확인 및 작업지')
+            for j,a in enumerate(audit(pick['articles'],asof,demo=demo_mode)[:8],1):
+                st.write(a['title']); st.caption(a['kind']+' · '+a['date_label'])
+                if not demo_mode and safe_url(a['url']): st.link_button(f'통합 원문 {j}',a['url'])
+            facts_quick=st.text_area('원문 확인 메모',key=f'quick_facts_{asof.isoformat()}_{chosen_quick}')
+            chapter_quick=st.radio('챕터 수',[4,6,8,10],index=3,horizontal=True,key='quick_chapters')
+            packet=work_packet(pick,asof,facts_quick,chapter_quick,demo_mode,d.get('blog_id',blog_id))
+            st.warning('발행 전 원문·수치·사건일을 직접 검증하세요. 완성 원고와 이미지를 자동 생성하지 않습니다.')
+            with st.expander('통합 작업지 미리보기',expanded=False): st.code(packet,language=None)
+            st.download_button('통합 원고 작업지 저장',packet,file_name='market_insight_packet.md',mime='text/markdown',key='quick_packet')
+        st.stop()
     visible=[r for r in results if r['total']>0 and not(hide and r['duplicate'])]
     st.subheader('② 이슈 후보 순위')
     st.caption('기획점수: 최근 6시간 기사 40 + 48시간 표본 20 + 출처 도메인 20 + 최근 증가 신호 20 − 중복 35. 검색량·조회수 예측 아님. 뉴스 날짜는 네이버 제공 시각일 수 있음.')
@@ -112,6 +148,7 @@ if 'radar' in st.session_state:
     st.caption('중복은 직접 입력한 제목 및 공개 RSS에 포함된 최근 게시물의 제목 비교 결과입니다. 전체 게시물·본문을 검사하지 않습니다.')
 else:
     st.info('이슈 후보 발굴 버튼을 누르면 분석을 시작합니다.')
+    if page=='오늘의 통합 작업실': st.stop()
 st.divider()
 st.subheader('③ 검색어 트렌드 비교')
 kw=st.text_input('비교할 검색어 (쉼표로 구분, 최대 5개)','국민연금, 반도체, 환율')
@@ -353,4 +390,4 @@ if topic.strip():
         st.code(work,language=None)
         st.download_button('원고 작업지 저장',work,file_name='market_insight_draft.md',mime='text/markdown',key='verify_download')
 st.caption('공식기관 도메인 분류는 주소만 확인합니다. 링크 접근 가능 여부, 자료 진위, 본문과 주장 일치는 별도로 검증해야 합니다. 자동 글 발행 및 이미지 생성은 지원하지 않습니다.')
-st.divider(); st.caption('V1.9 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider(); st.caption('V2.0 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

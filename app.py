@@ -1,11 +1,12 @@
 import os, json
+from blog_stats import parse_daily, parse_keywords, summarize, planning_prompt
 from editorial import own_blog, near_posts, titles, export_rank
 from public_feeds import FEEDS, fetch_feeds
 import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.3')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.4')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -170,4 +171,58 @@ if uploaded is not None:
                     url=safe_url(a.get('url'))
                     if url: st.link_button(f'스냅샷 {j}-{i} 원문',url)
     except (ValueError,TypeError,KeyError,AttributeError) as e: st.error('스냅샷 읽기 실패: 형식과 데이터 값을 확인하세요.')
-st.divider(); st.caption('V1.3 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider()
+st.subheader('⑥ 블로그 성과 분석')
+st.caption('직접 입력 또는 표준 CSV 업로드. 크리에이터 어드바이저와 직접 연결되지 않습니다. 입력값은 서버 세션에서 처리하며 GitHub에 저장하지 않습니다. 공개 앱에는 민감한 통계를 입력하지 마세요.')
+with st.expander('일별 조회수·방문수 분석'):
+    st.download_button('일별 CSV 빈 양식','date,views,visits,search_visits\\n'.replace('\\n','\n'),file_name='daily_template.csv',key='daily_template')
+    daily_upload=st.file_uploader('일별 CSV (UTF-8)',type=['csv'],key='daily_csv')
+    daily_input=st.text_area('또는 CSV 형식으로 직접 입력',placeholder='date,views,visits,search_visits\n2026-01-01,100,90,60',key='daily_text')
+    st.caption('검색 방문수는 선택 입력입니다. 동일한 집계 기준의 완료된 일별 데이터만 비교하세요.')
+    if st.button('일별 통계 분석',key='daily_run'):
+        st.session_state.pop('daily_stats',None)
+        try:
+            if daily_upload and daily_upload.size>500000: raise ValueError('파일 크기 제한 초과')
+            text=daily_upload.getvalue().decode('utf-8-sig') if daily_upload else daily_input
+            st.session_state['daily_stats']=parse_daily(text)
+        except (ValueError,UnicodeError) as e: st.error(str(e))
+    if 'daily_stats' in st.session_state:
+        import pandas as pd
+        rows=st.session_state['daily_stats']; stats=summarize(rows)
+        st.caption(f"{rows[0]['date']} ~ {rows[-1]['date']} · 입력 {stats['days']}일")
+        c1,c2=st.columns(2)
+        c1.metric('총 조회수',f"{stats['views']:,}")
+        c2.metric('총 방문 횟수',f"{stats['visits']:,}")
+        c1.metric('방문당 조회수',f"{stats['views_per_visit']:.2f}" if stats['views_per_visit'] is not None else '—')
+        c2.metric('검색 방문 비율',f"{stats['search_pct']:.1f}%" if stats['search_pct'] is not None else '—')
+        st.caption(f"검색 방문 비율 산출 가능: {stats['search_days']}일")
+        st.line_chart(pd.DataFrame(rows).set_index('date')[['views','visits']])
+        c1,c2=st.columns(2)
+        c1.metric(f"평일 평균 조회 ({stats['weekday_days']}일)",f"{stats['weekday_mean']:.1f}" if stats['weekday_mean'] is not None else '—')
+        c2.metric(f"주말 평균 조회 ({stats['weekend_days']}일)",f"{stats['weekend_mean']:.1f}" if stats['weekend_mean'] is not None else '—')
+        if stats['last_change'] is not None: st.write(f"마지막 날 전일 대비 조회수 변화: {stats['last_change']:+.1f}%")
+        st.caption('평일·주말 차이는 입력 표본의 관찰값이며 주말 효과를 입증하지 않습니다.')
+with st.expander('유입 검색어 분석'):
+    st.download_button('검색어 CSV 빈 양식','keyword,keyword_visits\n',file_name='keyword_template.csv',key='keyword_template')
+    keyword_upload=st.file_uploader('검색어 CSV (UTF-8)',type=['csv'],key='stats_kw_csv')
+    keyword_input=st.text_area('또는 CSV 형식으로 직접 입력',placeholder='keyword,keyword_visits\n예시 검색어,10',key='stats_kw_text')
+    if st.button('유입 검색어 분석',key='stats_kw_run'):
+        st.session_state.pop('keyword_stats',None)
+        try:
+            if keyword_upload and keyword_upload.size>500000: raise ValueError('파일 크기 제한 초과')
+            text=keyword_upload.getvalue().decode('utf-8-sig') if keyword_upload else keyword_input
+            st.session_state['keyword_stats']=parse_keywords(text)
+        except (ValueError,UnicodeError) as e: st.error(str(e))
+    if 'keyword_stats' in st.session_state:
+        import pandas as pd
+        rows=st.session_state['keyword_stats']
+        if rows:
+            st.bar_chart(pd.DataFrame(rows[:10],columns=['keyword','visits']).set_index('keyword'))
+            st.dataframe(pd.DataFrame(rows,columns=['검색어','유입 횟수']),hide_index=True)
+            st.caption('입력된 유입 횟수만 합산하며 네이버 전체 검색량이나 순위가 아닙니다.')
+            st.code(planning_prompt(rows),language=None)
+        else: st.info('입력한 검색어가 없습니다.')
+if st.button('분석 결과 세션에서 지우기'):
+    for k in ('daily_stats','keyword_stats'): st.session_state.pop(k,None)
+    st.rerun()
+st.divider(); st.caption('V1.4 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

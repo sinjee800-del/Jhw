@@ -28,6 +28,7 @@ def affinity(keyword, traffic):
     return min(20,bonus),sorted(hits,key=lambda x:-x[1])[:3]
 
 def recommendations(rows, traffic=(), exclude_duplicates=True):
+    traffic=[(k,n) for k,n in traffic if n>0]
     output=[]
     for row in rows:
         if not row.get('total') or (exclude_duplicates and row.get('duplicate')): continue

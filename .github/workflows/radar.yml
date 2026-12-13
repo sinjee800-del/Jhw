@@ -68,6 +68,8 @@ jobs:
           node test_naver_trends.js
           node --check docs/evergreen.js
           node test_evergreen.js
+          node --check docs/content_series.js
+          node test_content_series.js
           node --check docs/pwa.js
           python build_pwa.py
           node --check docs/sw.js

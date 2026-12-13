@@ -31,6 +31,8 @@ jobs:
           node test_performance.js
           node --check docs/planner.js
           node test_planner.js
+          node --check docs/followup.js
+          node test_followup.js
       - name: Unit tests
         run: python -m unittest discover -v
       - name: Install app dependencies for UI smoke test

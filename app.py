@@ -1,4 +1,5 @@
 import os, json
+from momentum import signals
 from competition import analyze_titles, gap_prompt
 from engine import clean
 from recommend import recommendations, brief
@@ -9,7 +10,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.6')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.7')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -287,4 +288,36 @@ if report['titles']:
         st.code(plan,language=None)
         st.download_button('차별화 기획 요청문 저장',plan,file_name='competition_brief.txt')
     else: st.info('분석 주제를 입력하면 차별화 기획문이 표시됩니다.')
-st.divider(); st.caption('V1.6 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider()
+st.subheader('⑨ 신규 이슈·뉴스 증가 신호')
+st.caption('동일한 수집 표본에서 같은 길이의 두 발행 시간대를 비교합니다. 네이버 검색량 급상승을 의미하지 않습니다.')
+if not current_candidates:
+    st.info('①에서 뉴스 수집을 먼저 실행하세요.')
+else:
+    radar=st.session_state['radar']
+    if radar['mode']=='예제 데이터': st.warning('가상 예제 데이터입니다.')
+    st.caption(f"수집 기준 {radar['asof']:%Y-%m-%d %H:%M} KST · {radar['mode']}")
+    window=st.selectbox('비교 시간대 (시간)',[3,6,12],index=1,key='momentum_window')
+    no_duplicates=st.checkbox('중복 의심 후보 제외',value=True,key='momentum_dedup')
+    only_rising=st.checkbox('증가 후보만 표시',value=True,key='momentum_rising')
+    momentum=signals(current_candidates,radar['asof'],window)
+    shown=[r for r in momentum if (not no_duplicates or not r['duplicate']) and (not only_rising or r['delta']>0)]
+    if radar.get('errors'): st.warning('일부 출처 수집 실패: 비교 표본이 제한됩니다.')
+    if not shown: st.info('선택 조건에서 증가 후보가 발견되지 않았습니다.')
+    else:
+        import pandas as pd
+        st.bar_chart(pd.DataFrame([{'키워드':r['keyword'],'최근':r['current'],'이전':r['previous']} for r in shown[:10]]).set_index('키워드'))
+        for i,r in enumerate(shown[:10],1):
+            with st.container(border=True):
+                st.write(f"{r['keyword']} · {r['label']}")
+                c1,c2=st.columns(2)
+                c1.metric(f'최근 {window}시간',r['current'],f"{r['delta']:+d}건")
+                c2.metric(f'이전 {window}시간',r['previous'])
+                st.caption(f"최근 출처 도메인 {r['hosts']}개 · "+(f"기사 수 변화 {r['change_pct']:+.0f}%" if r['change_pct'] is not None else '이전 표본 0건: 변화율 산출 불가'))
+                if r['duplicate']: st.warning('기존 글 중복 의심')
+                with st.expander('최근 발표 근거'):
+                    for j,a in enumerate(r['articles'][:5],1):
+                        st.write(a['title']); st.caption(a['date'].strftime('%m/%d %H:%M KST'))
+                        if a['url'] and radar['mode']!='예제 데이터': st.link_button(f'증가 신호 {i}-{j} 원문',a['url'])
+    st.caption('최근 등장 후보: 최근 2건 이상, 이전 0건. 증가 신호: 최근 3건 이상, 이전의 2배 이상, 차이 2건 이상. 이전 기사 미수집으로도 나타날 수 있으며 실제 사건의 최초 발생 시점은 별도 확인해야 합니다.')
+st.divider(); st.caption('V1.7 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

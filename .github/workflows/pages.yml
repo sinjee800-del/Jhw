@@ -37,6 +37,19 @@ jobs:
         run: python snapshot.py --output docs/snapshot.json
       - name: Validate public snapshot
         run: python -c "import json; d=json.load(open('docs/snapshot.json')); assert d['schema']==1 and d['sample_size']>0"
+      - name: Restore previous public keyword history
+        uses: actions/cache/restore@v4
+        with:
+          path: .radar-history
+          key: radar-public-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-public-history-v1-
+      - name: Update keyword observation history
+        run: python history.py
+      - name: Save bounded public history
+        uses: actions/cache/save@v4
+        with:
+          path: .radar-history
+          key: radar-public-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs

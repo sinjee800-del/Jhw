@@ -1,0 +1,52 @@
+"""Explainable editorial prioritization. Never predicts search traffic."""
+import re
+from math import log1p
+from engine import normalize, matches, draft_prompt
+from editorial import titles
+
+TOPICS={
+    '생활경제':('국민연금','보험료','건강보험','지원금','월급','최저임금','물가','세금','대출','연말정산'),
+    '금융·시장':('환율','금리','달러','엔화','주식','채권','비트코인','증시','유가'),
+    '산업·기업':('반도체','인공지능','자동차','배터리','기업','수출','실적','GPU'),
+    '고용·정책':('고용','취업','채용','실업','노동','법률','정책'),
+}
+def category(keyword):
+    for group, terms in TOPICS.items():
+        if any(matches(t,keyword) for t in terms): return group
+    return '기타 경제 이슈'
+
+def affinity(keyword, traffic):
+    """Only direct textual overlap; no inferred historical traffic."""
+    key=normalize(keyword)
+    if len(key)<2: return 0,[]
+    positive=[(k,n) for k,n in traffic if n>0]
+    if not positive: return 0,[]
+    hits=[(k,n) for k,n in positive if len(normalize(k))>=2 and (key in normalize(k) or normalize(k) in key)]
+    if not hits: return 0,[]
+    peak=max(n for _,n in positive)
+    bonus=round(20*log1p(max(n for _,n in hits))/log1p(peak))
+    return min(20,bonus),sorted(hits,key=lambda x:-x[1])[:3]
+
+def recommendations(rows, traffic=(), exclude_duplicates=True):
+    output=[]
+    for row in rows:
+        if not row.get('total') or (exclude_duplicates and row.get('duplicate')): continue
+        bonus,hits=affinity(row['keyword'],traffic)
+        base=max(0,min(100,int(row['score'])))
+        # Normalize to 100. Duplication remains penalized in the base score;
+        # duplicates never get an affinity bonus.
+        if row.get('duplicate'): bonus=0
+        # Preserve ordinary rank when there is no traffic input.
+        score=round(.8*base+bonus) if traffic else base
+        out=dict(row)
+        out.update(priority=score,base_score=base,affinity=bonus,traffic_matches=hits,category=category(row['keyword']))
+        output.append(out)
+    return sorted(output,key=lambda r:(-r['priority'],-r['base_score'],-r['recent'],r['keyword']))
+
+def brief(row):
+    k=row['keyword']
+    return '\n'.join([draft_prompt(k),'', '추천 제목 초안: '+titles(k)['검색형'],
+        '분야: '+row['category'], '기획 우선순위: '+str(row['priority'])+'/100 (조회수 예측 아님)',
+        '중복 후보: '+(' / '.join(row.get('duplicate',[])) or '입력 표본 내 없음'),
+        '확인할 기사 제목 및 원문:']+
+        [f"- {a['title']} | {a['date'].isoformat()} | {a['url']}" for a in row.get('articles',[])[:5]])

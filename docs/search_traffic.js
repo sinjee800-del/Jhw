@@ -56,5 +56,5 @@
  $('trafficrange').onchange=render;
  $('trafficbackup').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({schema:1,rows},null,2)],{type:'application/json'}));const a=make('a');a.href=u;a.download='market_insight_search_traffic.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  $('trafficrestore').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>3000000)throw Error('파일 크기 제한');const next=clean(JSON.parse(await f.text()));if(next.some(r=>r.date>=day(Date.now())))throw Error('미완료 날짜 포함');if(confirm('전체 검색어 기록을 백업 내용으로 교체할까요?')){msg('복원 완료');persist(next);}}catch(err){msg(err.message);}finally{e.target.value='';}};
- render();
+ render();document.dispatchEvent(new Event('trafficchange'));
 })(typeof window!=='undefined'?window:globalThis);

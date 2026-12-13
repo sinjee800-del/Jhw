@@ -1,4 +1,5 @@
 import os, json
+from verification import audit, worksheet, CHECKS
 from momentum import signals
 from competition import analyze_titles, gap_prompt
 from engine import clean
@@ -10,7 +11,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.7')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.9')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -320,4 +321,36 @@ else:
                         st.write(a['title']); st.caption(a['date'].strftime('%m/%d %H:%M KST'))
                         if a['url'] and radar['mode']!='예제 데이터': st.link_button(f'증가 신호 {i}-{j} 원문',a['url'])
     st.caption('최근 등장 후보: 최근 2건 이상, 이전 0건. 증가 신호: 최근 3건 이상, 이전의 2배 이상, 차이 2건 이상. 이전 기사 미수집으로도 나타날 수 있으며 실제 사건의 최초 발생 시점은 별도 확인해야 합니다.')
-st.divider(); st.caption('V1.7 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider()
+st.subheader('⑩ 공식 출처 확인 · 원고 작업지')
+st.caption('V1.8 출처 도메인·발행 시각 점검 / V1.9 원고 구성 및 이미지 기획. 원문 내용이나 사실 여부를 자동 검증하지 않습니다.')
+topic_options=list(dict.fromkeys(r['keyword'] for r in current_candidates if r['total']))
+chosen=st.selectbox('수집된 글감 선택',['직접 입력']+topic_options,key='verify_topic_select')
+topic=st.text_input('원고 주제',key='verify_topic_manual') if chosen=='직접 입력' else chosen
+candidate=next((r for r in current_candidates if r['keyword']==chosen),{})
+radar=st.session_state.get('radar',{})
+is_demo=radar.get('mode')=='예제 데이터'
+review=audit(candidate.get('articles',[]),radar.get('asof'),demo=is_demo)
+if is_demo and review: st.warning('가상 뉴스는 실제 출처가 아니므로 원고 작업지에 포함하지 않습니다.')
+if review:
+    st.metric('공식기관 도메인 후보',sum(a['kind']=='공식기관 도메인 후보' for a in review))
+    for j,a in enumerate(review[:12],1):
+        with st.container(border=True):
+            st.write(a['title'])
+            st.caption(a['kind']+' · '+a['agency']+' · '+a['date_label'])
+            if a['date']: st.caption(a['date'].strftime('%Y-%m-%d %H:%M KST'))
+            if not is_demo and safe_url(a['url']): st.link_button(f'출처 확인 {j}',a['url'])
+else: st.info('수집된 글감을 선택하면 출처 목록이 표시됩니다. 직접 입력 주제도 작업지 생성이 가능합니다.')
+facts=st.text_area('원문을 읽고 확인한 사실·수치·기준일 메모',key='verify_facts',height=140)
+chapters=st.radio('원고 챕터 수',[4,6,8,10],index=3,horizontal=True,key='verify_chapters')
+st.caption('아래 체크는 사용자가 직접 확인한 항목이며 자동 사실 판정이 아닙니다.')
+checks={x:st.checkbox(x,key=f'verify_check_{i}_{topic}') for i,x in enumerate(CHECKS)}
+if topic.strip():
+    related=candidate.get('related',[])
+    work=worksheet(topic,facts,[] if is_demo else review,checks,chapters,related,blog_id)
+    if not all(checks.values()): st.warning('확인되지 않은 항목이 있습니다. 이 작업지는 발행용 완성 원고가 아닙니다.')
+    with st.expander('원고 작업지 및 챕터별 이미지 기획',expanded=True):
+        st.code(work,language=None)
+        st.download_button('원고 작업지 저장',work,file_name='market_insight_draft.md',mime='text/markdown',key='verify_download')
+st.caption('공식기관 도메인 분류는 주소만 확인합니다. 링크 접근 가능 여부, 자료 진위, 본문과 주장 일치는 별도로 검증해야 합니다. 자동 글 발행 및 이미지 생성은 지원하지 않습니다.')
+st.divider(); st.caption('V1.9 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

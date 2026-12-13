@@ -1,9 +1,10 @@
 import os, json
+from public_feeds import FEEDS, fetch_feeds
 import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.0')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.1')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -13,8 +14,9 @@ with st.sidebar:
     st.header('연동 설정')
     kid=secret('NAVER_CLIENT_ID'); sk=secret('NAVER_CLIENT_SECRET')
     live=bool(kid and sk)
-    mode=st.radio('데이터 모드',['실제 네이버 API','예제 데이터'],index=0 if live else 1)
+    mode=st.radio('데이터 모드',['실제 네이버 API','공공기관 RSS','예제 데이터'],index=0 if live else 1)
     st.info('실제 API 키 설정됨' if live else 'API 키 미설정: README의 NAVER API HUB 연결 안내 참고')
+    sources=st.multiselect('공공기관 RSS 출처',list(FEEDS),default=list(FEEDS))
     st.caption('키는 서버 Secrets에만 저장합니다. 이 화면에 입력하지 마세요.')
     st.link_button('NAVER API HUB 안내','https://guide.ncloud-docs.com/docs/apihub-use')
     st.link_button('크리에이터 어드바이저','https://creator-advisor.naver.com/naver_blog/jhw93_/trends')
@@ -32,17 +34,28 @@ if run:
     elif mode=='실제 네이버 API' and not live: st.error('서버 API 키가 필요합니다.')
     else:
         raw=[]; errors=[]
+        counts={}
         if mode=='예제 데이터': items=demo()
+        elif mode=='공공기관 RSS':
+            with st.spinner('공식 보도자료 RSS 조회 중'):
+                items,errors,counts=fetch_feeds(sources)
         else:
             with st.spinner('네이버 뉴스 검색 결과 조회 중'):
                 for q in queries:
                     try: raw.extend(client.search('news',q,40)['items'])
                     except (RuntimeError,KeyError,TypeError) as e: errors.append(f'{q}: {e}')
             items=news_items(raw)
-        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now()}
+        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts}
 if 'radar' in st.session_state:
     d=st.session_state['radar']; items=d['items']; asof=d['asof']
-    st.caption(f'조회 기준: {asof:%Y-%m-%d %H:%M} KST | {d["mode"]} | 네이버 검색 표본 {len(items)}건' if d['mode']=='실제 네이버 API' else '예제 데이터 — 실제 기사·현재 검색량 아님')
+    st.caption(f'조회 기준: {asof:%Y-%m-%d %H:%M} KST | {d["mode"]} | 네이버 검색 표본 {len(items)}건' if d['mode']=='실제 네이버 API' else ('예제 데이터 — 실제 기사·현재 검색량 아님' if d['mode']=='예제 데이터' else '공식기관 RSS 표본 — 뉴스 전체나 검색량이 아님'))
+    if d['mode']=='공공기관 RSS':
+        st.caption(f'공공기관 RSS 조회: {asof:%Y-%m-%d %H:%M} KST · 수집 표본 {len(items)}건')
+        for source,n in d.get('counts',{}).items(): st.caption(f'{source}: {n}건')
+        with st.expander('공식 발표 목록 (최신순)',expanded=True):
+            for j,a in enumerate(sorted(items,key=lambda a:a['date'] or asof.replace(year=2000),reverse=True)[:25],1):
+                st.write(a['title']); st.caption((a['date'].strftime('%Y-%m-%d %H:%M KST') if a['date'] else '발표 시각 미제공')+' · '+a['host'])
+                if a['url']: st.link_button(f'공식 원문 {j}',a['url'])
     for err in d['errors']: st.warning(err)
     candidates=keywords_from(items,d['queries']); results=rank(items,candidates,lines(posts),asof)
     visible=[r for r in results if r['total']>0 and not(hide and r['duplicate'])]
@@ -108,4 +121,4 @@ if mode=='실제 네이버 API' and 'blogs' in st.session_state:
         url=safe_url(a.get('link')); 
         if url: st.link_button(f'게시물 {i} 확인',url)
     st.caption('API 유사도 정렬이며 실제 모바일 통합검색 순위와 다를 수 있습니다.')
-st.divider(); st.caption('V1.0 · 자동 발행 없음 · 시간별 자동 수집 없음 · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider(); st.caption('V1.1 · 자동 발행 없음 · 시간별 자동 수집 없음 · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

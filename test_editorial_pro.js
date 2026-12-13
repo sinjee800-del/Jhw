@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview}=require('./docs/editorial_pro.js');
+const {valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview,opportunities,opportunityBrief}=require('./docs/editorial_pro.js');
 const t=Date.parse('2026-12-13T12:00:00+09:00');
 const post={title:'퇴직금 계산',url:'https://blog.naver.com/jhw93_/123',date:'2026-08-01T12:00:00+09:00'};
 const checked=valid({kind:'refresh',url:post.url,title:post.title,checked:'2026-12-10',reason:'정기 검토',state:'변경 없음'},t);
@@ -34,3 +34,18 @@ assert.ok(competitionBrief(c).includes('표본 내 보완 후보'));
 const o=overview([a,b],[post],[{status:'작성 중'},{status:'발행 완료'}],[{published:'2026-08-01T10:00',milestones:{7:{views:1}}}],t);
 assert.deepEqual(o,{due:1,open:1,pending:1,search:2});
 console.log('V6.0 editorial operations tests passed');
+
+const decline={...a,impressions:400,clicks:20};
+const prior={...b,impressions:1000,clicks:100};
+const opp=opportunities([decline,prior],[post],a.scope,a.end,t);
+assert.equal(opp.rows.length,1);
+assert.deepEqual(opp.rows[0].flags,['노출 감소 점검','검색 클릭률 감소 점검']);
+assert.equal(opp.rows[0].related.length,1);
+assert.equal(opp.rows[0].clickChange,-80);
+assert.ok(opportunityBrief(opp.rows[0]).includes('비공개'));
+assert.equal(opportunities([a],[],a.scope,a.end,t).unmatched,1);
+assert.equal(opportunities([a,{...b,scope:'통합검색 PC'}],[],a.scope,a.end,t).rows.length,0);
+assert.deepEqual(opportunities([a,b],[],a.scope,a.end,t).rows[0].flags,['관심 확대 조사']);
+assert.equal(opportunities([{...a,impressions:10,clicks:0},{...b,impressions:20,clicks:10}],[],a.scope,a.end,t).total,0);
+assert.throws(()=>opportunities([],[],a.scope,'2026-12-13',t));
+console.log('Search opportunity tests passed');

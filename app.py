@@ -24,7 +24,7 @@ with st.sidebar:
     st.caption('크리에이터 어드바이저 로그인 통계와 직접 연결되지 않습니다.')
 client=Hub(kid,sk)
 with st.expander('① 관심 분야 및 기존 글 설정',expanded=True):
-    seeds=st.text_area('검색할 주제 (한 줄에 하나, 최대 10개)','\n'.join(DEFAULT),height=170)
+    seeds=st.text_area('검색할 주제 (한 줄에 하나, 최대 10개)','\n'.join(DEFAULT[:10]),height=170)
     posts=st.text_area('이미 발행한 글 제목 또는 핵심 키워드 (한 줄에 하나)',placeholder='젠슨 황 GPU 임대 선언\n2027년 국민연금 인상',height=100)
     auto=st.checkbox('내 블로그 공개 RSS 제목으로 중복 검사',value=True)
     blog_id=st.text_input('블로그 ID','jhw93_',disabled=not auto)
@@ -69,7 +69,7 @@ if 'radar' in st.session_state:
         with st.expander(f'내 블로그 최근 공개 글 {len(own)}개'):
             for j,p in enumerate(own,1):
                 st.write(p['title']); st.link_button(f'기존 글 {j}',p['url'])
-    candidates=keywords_from(items,d['queries']); results=rank(items,candidates,lines(posts)+[p['title'] for p in own],asof)
+    candidates=keywords_from([a for a in items if a['date'] and 0 <= (asof-a['date']).total_seconds() <= 48*3600],d['queries']); results=rank(items,candidates,lines(posts)+[p['title'] for p in own],asof)
     for r in results:
         near=near_posts(r['keyword'],own)
         r['related']=near

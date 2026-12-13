@@ -116,7 +116,10 @@ function renderHistory(){
   area.append(el('p',comparable?'최근 두 관측의 6시간 기사 표본 차이: '+(count(recent.keywords[key].recent)-count(previous.keywords[key].recent))+'건':'최근 두 관측의 시간 간격 또는 출처 구성이 달라 증감 판단을 보류합니다.','warning'));
  }
  const list=el('div');
- for(const p of rows.slice(-24).reverse()){
+ const daily=new Map();
+ for(const p of rows){const day=new Date(p.collected_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});daily.set(day,p);}
+ const display=hours===168?[...daily.values()]:rows.slice(-24);
+ for(const p of display.reverse()){
   const card=el('article');card.append(el('small',kst(p.collected_at)+(p.partial?' · 일부 실패':'')));
   const v=Object.prototype.hasOwnProperty.call(p.keywords,key)?p.keywords[key]:null;
   if(v&&Number.isInteger(v.recent)&&v.recent>=0){
@@ -125,7 +128,7 @@ function renderHistory(){
   }else card.append(el('p','미관측','muted'));
   list.append(card);
  }
- area.append(el('p','최근 최대 24개 수집 기록 (최신순)','muted'),list);
+ area.append(el('p',hours===168?'한국시간 날짜별 마지막 수집 기록 (일간 합계 아님)':'최근 최대 24개 수집 기록 (최신순)','muted'),list);
 }
 $('historykeyword').onchange=renderHistory;$('historyrange').onchange=renderHistory;
 $('refresh').addEventListener('click',loadHistory);

@@ -54,6 +54,8 @@ jobs:
           node test_trend_compare.js
           node --check docs/image_tasks.js
           node test_image_tasks.js
+          node --check docs/search_traffic.js
+          node test_search_traffic.js
           node --check docs/pwa.js
           python build_pwa.py
           node --check docs/sw.js

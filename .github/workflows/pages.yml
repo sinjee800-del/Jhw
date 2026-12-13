@@ -52,6 +52,8 @@ jobs:
           key: radar-public-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Collect public Market Insight blog titles
         run: python blog_snapshot.py
+      - name: Collect official BLS economic calendar
+        run: python economic_calendar.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs

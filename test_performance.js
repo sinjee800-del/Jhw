@@ -40,3 +40,22 @@ assert.equal(strategy([...low,...high].map(x=>({...x,views:30})),30,t).types.can
 assert.equal(strategy([...low,...high],30,t+40*86400000).n,0);
 assert.equal(strategy([{...low[0],published:'2026-12-13T11:59'}],30,t).n,0);
 console.log('Strategy recommendation tests passed');
+
+const {longTerm,setMilestone}=require('./docs/performance.js');
+const later=Date.parse('2027-04-01T12:00:00+09:00');
+let milestone=setMilestone(a,7,150,100,later);
+milestone=setMilestone(milestone,30,300,180,later);
+milestone=setMilestone(milestone,90,500,350,later);
+assert.equal(longTerm([milestone],later).matched[0].increment,200);
+assert.equal(longTerm([milestone],later).matched[0].searchIncrement,170);
+assert.equal(longTerm([milestone,b],later).periods[2].eligible,2);
+assert.equal(longTerm([milestone,b],later).periods[2].n,1);
+assert.equal(longTerm([milestone],t).periods[0].n,0);
+assert.throws(()=>setMilestone(a,7,99,80,later));
+assert.throws(()=>setMilestone(a,7,150,100,t));
+assert.throws(()=>setMilestone(milestone,30,600,180,later));
+assert.throws(()=>setMilestone(milestone,30,300,70,later));
+assert.deepEqual(cleanList({schema:1,posts:[milestone]})[0],milestone);
+assert.deepEqual(validate(a),a);
+assert.equal(longTerm([setMilestone(setMilestone(a,30,300,null,later),90,500,350,later)],later).matched[0].searchIncrement,null);
+console.log('Long-term performance tests passed');

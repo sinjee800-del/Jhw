@@ -3,6 +3,8 @@ from urllib.parse import urlsplit
 from engine import normalize, safe_url, now
 from editorial import titles, is_own_link
 OFFICIAL={
+    'rba.gov.au':'호주 중앙은행 (Reserve Bank of Australia)',
+    'census.gov':'미국 인구조사국',
     'boj.or.jp':'일본은행',
     'bankofengland.co.uk':'영란은행',
     'bankofcanada.ca':'캐나다 중앙은행',

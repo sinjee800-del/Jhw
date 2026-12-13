@@ -1,0 +1,97 @@
+/* Local-only post performance tracker. No external requests. */
+'use strict';
+(function(root){
+const KEY='market-insight-post-performance-v1';
+const TYPES=['검색형','홈피드형','장기 정보형','기타'];
+const CATS=['생활경제','금융·시장','산업·기업','고용·정책','사회 이슈','기타'];
+function validDate(s){
+ if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s))return false;
+ const t=new Date(s+':00+09:00');
+ return Number.isFinite(t.getTime())&&new Date(t.getTime()+9*3600000).toISOString().slice(0,16)===s;
+}
+function count(v,optional=false){
+ if(optional&&(v===''||v===null||v===undefined))return null;
+ if(typeof v==='string'&&!/^\d+$/.test(v.trim()))throw Error('조회수는 0 이상의 정수로 입력하세요.');
+ if(typeof v!=='string'&&typeof v!=='number')throw Error('조회수 형식 오류');
+ const n=Number(v);
+ if(!Number.isSafeInteger(n)||n<0||n>1000000000)throw Error('조회수 범위를 확인하세요.');
+ return n;
+}
+function validate(r){
+ if(!r||typeof r!=='object')throw Error('기록 형식 오류');
+ const title=typeof r.title==='string'?r.title.trim():'';
+ if(!title||title.length>200)throw Error('제목은 1~200자로 입력하세요.');
+ if(!validDate(r.published))throw Error('한국시간 발행 날짜와 시간을 확인하세요.');
+ if(!TYPES.includes(r.type)||!CATS.includes(r.category))throw Error('글 유형 및 분야를 확인하세요.');
+ const views=count(r.views),search=count(r.search,true);
+ if(search!==null&&search>views)throw Error('검색 유입 조회수는 전체 조회수 이하로 입력하세요.');
+ return {title,published:r.published,type:r.type,category:r.category,views,search};
+}
+function identity(r){return r.published+'|'+r.title.trim().toLowerCase().replace(/\s+/g,' ');}
+function cleanList(data){
+ if(!data||data.schema!==1||!Array.isArray(data.posts)||data.posts.length>1000)throw Error('지원하지 않는 백업 형식입니다 (최대 1000개).');
+ const seen=new Set();
+ return data.posts.map(validate).filter(r=>{const id=identity(r);if(seen.has(id))throw Error('중복 기록이 있습니다.');seen.add(id);return true;});
+}
+function summarize(rows){
+ const group=(key)=>{
+  const map=new Map();
+  for(const r of rows){const k=key(r);if(!map.has(k))map.set(k,{label:k,n:0,total:0});const a=map.get(k);a.n++;a.total+=r.views;}
+  return [...map.values()].map(a=>({...a,mean:a.total/a.n})).sort((a,b)=>b.mean-a.mean||b.n-a.n||a.label.localeCompare(b.label));
+ };
+ const known=rows.filter(r=>r.search!==null);
+ const knownViews=known.reduce((s,r)=>s+r.views,0);
+ return {n:rows.length,total:rows.reduce((s,r)=>s+r.views,0),mean:rows.length?rows.reduce((s,r)=>s+r.views,0)/rows.length:null,
+ searchShare:knownViews?100*known.reduce((s,r)=>s+r.search,0)/knownViews:null,searchN:known.length,
+ types:group(r=>r.type),categories:group(r=>r.category),hours:group(r=>{const h=Number(r.published.slice(11,13));return h<6?'00~05시':h<12?'06~11시':h<18?'12~17시':'18~23시';})};
+}
+const api={validate,cleanList,summarize,identity};
+if(typeof module==='object'&&module.exports){module.exports=api;return;}
+const $=id=>document.getElementById(id);
+if(!$('postform'))return;
+let rows=[],storageOK=true;
+const make=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+const status=message=>{$('poststatus').textContent=message;};
+try{const raw=localStorage.getItem(KEY);if(raw)rows=cleanList(JSON.parse(raw));}catch(e){storageOK=false;status('저장된 기록을 읽지 못했습니다. 기존 데이터를 덮어쓰지 않도록 임시 모드로 사용합니다.');}
+function persist(next){
+ if(storageOK){try{localStorage.setItem(KEY,JSON.stringify({schema:1,posts:next}));}catch(e){storageOK=false;status('브라우저 저장 실패: 현재 화면에서만 유지됩니다. 백업 파일을 저장하세요.');}}
+ rows=next;render();
+}
+function fmt(n){return n===null?'—':n.toLocaleString('ko-KR',{maximumFractionDigits:1});}
+function render(){
+ const area=$('postanalysis');area.replaceChildren();const s=summarize(rows);
+ area.append(make('p','비교 대상 '+s.n+'개 · 24시간 평균 조회수 '+fmt(s.mean)+'회'));
+ area.append(make('p','검색 유입 조회 비율 '+(s.searchShare===null?'미입력 또는 분모 0':fmt(s.searchShare)+'%')+' (입력 '+s.searchN+'개 기준)'));
+ for(const [title,groups] of [['글 유형별',s.types],['주제 분야별',s.categories],['발행 시간대별 (KST)',s.hours]]){
+  area.append(make('h3',title));if(!groups.length){area.append(make('p','기록 없음'));continue;}
+  const peak=Math.max(1,...groups.map(g=>g.mean));
+  for(const g of groups){const p=make('p',g.label+' · 평균 '+fmt(g.mean)+'회 · '+g.n+'개'+(g.n<3?' (표본 부족)':''));const bar=make('progress');bar.max=peak;bar.value=g.mean;area.append(p,bar);}
+ }
+ const list=$('postrecords');list.replaceChildren();
+ for(const r of [...rows].sort((a,b)=>b.views-a.views||b.published.localeCompare(a.published))){
+  const card=make('article');card.append(make('h3',r.title),make('p',r.published.replace('T',' ')+' KST · '+r.type+' · '+r.category),make('p','24시간 '+fmt(r.views)+'회 · 검색 '+fmt(r.search)));
+  const b=make('button','기록 삭제');b.type='button';b.className='secondary';b.onclick=()=>{if(confirm('이 게시물의 기록을 삭제할까요?'))persist(rows.filter(x=>identity(x)!==identity(r)));};card.append(b);list.append(card);
+ }
+ $('postbackup').disabled=!rows.length;
+}
+$('postform').onsubmit=e=>{
+ e.preventDefault();
+ try{
+  const r=validate({title:$('posttitle').value,published:$('postdate').value,type:$('posttype').value,category:$('postcat').value,views:$('postviews').value,search:$('postsearch').value});
+  if(Date.parse(r.published+':00+09:00')+86400000>Date.now())throw Error('발행 24시간이 지난 게시물만 기록하세요.');
+  const exists=rows.some(x=>identity(x)===identity(r));
+  if(exists&&!confirm('동일 게시물의 기존 기록을 수정할까요?'))return;
+  const next=rows.filter(x=>identity(x)!==identity(r));if(next.length>=1000)throw Error('최대 1000개 기록까지 저장할 수 있습니다.');
+  status('기록 반영 완료');persist([...next,r]);$('postform').reset();
+ }catch(err){status(err.message);}
+};
+$('postbackup').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schema:1,posts:rows},null,2)],{type:'application/json'}));const a=make('a');a.href=url;a.download='market_insight_posts.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('postrestore').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{if(f.size>2000000)throw Error('백업 파일 크기 제한 초과');const incoming=cleanList(JSON.parse(await f.text()));
+ if(!confirm('현재 기록을 백업 파일의 기록으로 교체할까요?'))return;
+ status('백업 불러오기 완료');persist(incoming);}catch(err){status(err.message);}finally{e.target.value='';}
+};
+$('postclear').onclick=()=>{if(confirm('이 브라우저의 게시물 성과 기록을 모두 삭제할까요?')){try{localStorage.removeItem(KEY);storageOK=true;rows=[];render();status('기록 삭제 완료');}catch(e){status('저장소 삭제 실패. 브라우저 사이트 데이터 설정을 확인하세요.');}}};
+render();
+})(typeof window!=='undefined'?window:globalThis);

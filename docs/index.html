@@ -5,7 +5,7 @@
 :root{color-scheme:dark;--bg:#101e32;--panel:#192d46;--gold:#edcb83;--muted:#b9c7d9;--line:#3c506a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7fa;font:16px/1.6 system-ui,sans-serif}main{max-width:840px;margin:auto;padding:20px 16px 48px}h1,h2,h3{line-height:1.35}h1{font-size:clamp(25px,5vw,38px);margin:8px 0}h2{font-size:20px}h3{font-size:18px;margin:0}small,.muted{color:var(--muted)}.brand{color:var(--gold);font-size:12px;letter-spacing:2px;font-weight:700}section,article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}label{display:block;font-weight:650;margin:8px 0}textarea,input,select,button{font:inherit}textarea,input[type=file],select{width:100%;margin:4px 0 10px}textarea,select{padding:10px;border:1px solid var(--line);border-radius:8px;background:#101e32;color:#fff}button{background:var(--gold);color:#172336;border:0;border-radius:8px;font-weight:700;padding:10px 14px;cursor:pointer;min-height:44px}button.secondary{background:#263c57;color:#fff;border:1px solid var(--line)}button:disabled{opacity:.5}button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}.actions{display:flex;flex-wrap:wrap;gap:8px}.warning{color:#ffe0a4;white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--gold);overflow-wrap:anywhere}progress{width:100%;accent-color:var(--gold);height:10px}article p{margin:6px 0}article ul{padding-left:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}#status{white-space:pre-wrap;overflow-wrap:anywhere}.score{color:var(--gold);font-weight:700}footer{margin-top:22px;color:var(--muted);font-size:13px}
 </style></head><body><main>
-<div class="brand">MARKET INSIGHT · LITE V2.2</div><h1>오늘의 키워드 레이더</h1><p class="muted">Streamlit이나 네이버 API 없이 공개 경제자료 스냅샷을 확인하고 글감을 기획해요.</p>
+<div class="brand">MARKET INSIGHT · LITE V2.3</div><h1>오늘의 키워드 레이더</h1><p class="muted">Streamlit이나 네이버 API 없이 공개 경제자료 스냅샷을 확인하고 글감을 기획해요.</p>
 <section><h2>1. 데이터 불러오기</h2><div class="actions"><button id="refresh">공개 자료 새로고침</button><button class="secondary" id="demo">예제 체험</button></div>
 <label for="file">또는 GitHub Actions의 snapshot.json 선택</label><input id="file" type="file" accept=".json,application/json"><p id="status" role="status">공개 자료를 불러오는 중입니다.</p><p class="warning" id="warnings"></p><a href="https://github.com/sinjee800-del/Jhw/actions" target="_blank" rel="noopener noreferrer">자동 수집 기록 확인</a></section>
 <section><h2>국내 뉴스 탐색</h2><p class="muted">언론사 원문으로 이동합니다. 기사 자동 수집·공개 재배포는 하지 않습니다.</p><div class="actions">
@@ -18,6 +18,7 @@
 </div><label for="manualtopic">직접 발견한 글감</label><textarea id="manualtopic" rows="2" maxlength="200" placeholder="주제 또는 기사 제목"></textarea><label for="manualurl">원문 주소 (선택)</label><textarea id="manualurl" rows="2" maxlength="2000" placeholder="https://..."></textarea><button id="manualplan">직접 입력 글감으로 기획문 만들기</button><p id="manualstatus" role="status"></p><pre id="manualprompt"></pre><button id="manualcopy" class="secondary" disabled>직접 입력 기획문 복사</button></section>
 <section><h2>2. 기존 글 중복 검사</h2><label for="existing">이미 작성한 주제나 글 제목 (한 줄에 하나)</label><textarea id="existing" rows="4" placeholder="국민연금 인상&#10;달러 환율 전망"></textarea><label><input type="checkbox" id="exclude" checked> 중복 의심 글감 숨기기</label><small>입력은 이 브라우저 화면에서만 처리됩니다. 서버나 GitHub로 전송하지 않습니다.</small></section>
 <section><h2>3. 추천 글감 TOP 5</h2><p class="muted">뉴스 기반 기획점수이며 검색량이나 예상 조회수가 아닙니다.</p><div id="results" aria-live="polite"></div></section>
+<section><h2>키워드 변화 기록</h2><p class="muted">성공한 공개 RSS 수집의 관측값을 최대 7일간 기록합니다. 실제 네이버 검색량이 아닙니다.</p><label for="historykeyword">관찰 키워드</label><select id="historykeyword"></select><label for="historyrange">조회 기간</label><select id="historyrange"><option value="24">최근 24시간</option><option value="168">최근 7일</option></select><p id="historystatus" role="status"></p><div id="historychart"></div><small>기록에 없는 키워드는 0건이 아닌 미관측으로 처리합니다. 출처 구성과 수집 성공 여부가 달라지면 단순 비교에 주의하세요.</small></section>
 <section><h2>4. 원고 기획문 만들기</h2><label for="topic">작성할 글감</label><select id="topic"><option>먼저 자료를 불러오세요.</option></select><label for="chapters">챕터 수</label><select id="chapters"><option>4</option><option>6</option><option>8</option><option selected>10</option></select><label for="facts">원문 확인 메모 (선택)</label><textarea id="facts" rows="3" placeholder="확인한 수치, 발표일, 사건일 등"></textarea>
 <div class="actions"><button id="copy" disabled>ChatGPT 작성 요청문 복사</button><button id="save" class="secondary" disabled>기획문 저장</button></div><p id="copystatus" role="status"></p><pre id="prompt"></pre></section>
 <footer>공식 자료의 제목·발행 시각·링크만 표시합니다. 원문 내용과 사실 여부는 직접 검증하세요. 자동 발행이나 이미지 생성은 하지 않습니다.</footer>
@@ -79,5 +80,54 @@ $('file').onchange=async e=>{const ticket=++request;const f=e.target.files[0];if
 $('existing').oninput=render;$('exclude').onchange=render;$('topic').onchange=()=>{$('facts').value='';updatePrompt()};$('chapters').onchange=updatePrompt;$('facts').oninput=updatePrompt;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').textContent);$('copystatus').textContent='복사했습니다.'}catch{$('copystatus').textContent='자동 복사 불가: 아래 기획문을 직접 선택해 복사하세요.'}};
 $('save').onclick=()=>{const u=URL.createObjectURL(new Blob([$('prompt').textContent],{type:'text/plain;charset=utf-8'}));const a=el('a');a.href=u;a.download='market_insight_brief.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
-refresh();
+let historyPoints=[];
+async function loadHistory(){
+ try{
+  const res=await fetch('./history.json',{cache:'no-store'});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  const raw=await res.text();if(raw.length>3000000)throw Error('파일 크기 제한');
+  const data=JSON.parse(raw);
+  if(data.schema!==1||!Array.isArray(data.points))throw Error('잘못된 기록 형식');
+  historyPoints=data.points.slice(-168).filter(p=>p&&Number.isFinite(Date.parse(p.collected_at))&&p.keywords&&typeof p.keywords==='object'&&!Array.isArray(p.keywords)).sort((a,b)=>Date.parse(a.collected_at)-Date.parse(b.collected_at));
+  const keys=[...new Set(historyPoints.flatMap(p=>Object.keys(p.keywords).filter(k=>k.length<=100)))].sort((a,b)=>a.localeCompare(b,'ko'));
+  $('historykeyword').replaceChildren();
+  for(const k of keys){const opt=el('option',k);opt.value=k;$('historykeyword').append(opt)}
+  renderHistory();
+ }catch(e){historyPoints=[];$('historystatus').textContent='아직 공개 변화 기록을 불러올 수 없습니다. 새 배포 이후 성공한 수집부터 쌓입니다.';$('historychart').replaceChildren();}
+}
+function renderHistory(){
+ const key=$('historykeyword').value, hours=Number($('historyrange').value), latest=historyPoints.at(-1);
+ const area=$('historychart');area.replaceChildren();
+ if(!latest||!key){$('historystatus').textContent='비교할 관측 데이터가 아직 없습니다.';return;}
+ const now=Date.now(), end=Date.parse(latest.collected_at);
+ const rows=historyPoints.filter(p=>Date.parse(p.collected_at)>=now-hours*3600000&&Date.parse(p.collected_at)<=now+60000);
+ if(!rows.length){$('historystatus').textContent='선택 기간에 수집 기록이 없습니다. 마지막 수집: '+kst(latest.collected_at);return;}
+ const observed=rows.filter(p=>Object.prototype.hasOwnProperty.call(p.keywords,key)&&p.keywords[key]&&Number.isInteger(p.keywords[key].recent)&&p.keywords[key].recent>=0);
+ $('historystatus').textContent='기간 내 수집 '+rows.length+'회 · 해당 키워드 관측 '+observed.length+'회 · 마지막 수집 '+kst(latest.collected_at);
+ if(rows.some(p=>p.partial))area.append(el('p','일부 출처가 실패한 수집 기록이 포함됩니다.','warning'));
+ if(now-end>6*3600000)area.append(el('p','최신 기록이 6시간 이상 지났습니다.','warning'));
+ if(!observed.length){area.append(el('p','선택 키워드가 이 기간의 후보 목록에 없습니다.'));return;}
+ const peak=Math.max(1,...observed.map(p=>count(p.keywords[key].recent)));
+ const recent=observed.at(-1), previous=observed.at(-2);
+ if(previous){
+  const prevSources=JSON.stringify(Object.entries(previous.sources||{}).filter(x=>x[1]>0).map(x=>x[0]).sort()), curSources=JSON.stringify(Object.entries(recent.sources||{}).filter(x=>x[1]>0).map(x=>x[0]).sort());
+  const gap=(Date.parse(recent.collected_at)-Date.parse(previous.collected_at))/3600000;
+  const comparable=!previous.partial&&!recent.partial&&prevSources===curSources&&gap<=2;
+  area.append(el('p',comparable?'최근 두 관측의 6시간 기사 표본 차이: '+(count(recent.keywords[key].recent)-count(previous.keywords[key].recent))+'건':'최근 두 관측의 시간 간격 또는 출처 구성이 달라 증감 판단을 보류합니다.','warning'));
+ }
+ const list=el('div');
+ for(const p of rows.slice(-24).reverse()){
+  const card=el('article');card.append(el('small',kst(p.collected_at)+(p.partial?' · 일부 실패':'')));
+  const v=Object.prototype.hasOwnProperty.call(p.keywords,key)?p.keywords[key]:null;
+  if(v&&Number.isInteger(v.recent)&&v.recent>=0){
+   card.append(el('p','6시간 '+count(v.recent)+'건 · 48시간 '+count(v.total)+'건 · 기획점수 '+score(v.score)+'점'));
+   const bar=el('progress');bar.max=peak;bar.value=count(v.recent);card.append(bar);
+  }else card.append(el('p','미관측','muted'));
+  list.append(card);
+ }
+ area.append(el('p','최근 최대 24개 수집 기록 (최신순)','muted'),list);
+}
+$('historykeyword').onchange=renderHistory;$('historyrange').onchange=renderHistory;
+$('refresh').addEventListener('click',loadHistory);
+refresh();loadHistory();
 </script></main></body></html>

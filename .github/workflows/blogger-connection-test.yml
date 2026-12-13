@@ -32,7 +32,36 @@ jobs:
                   with urllib.request.urlopen(req, timeout=30) as res:
                       return json.load(res)
               except urllib.error.HTTPError as exc:
-                  sys.exit(f'{stage}: HTTP {exc.code}; check authorization and configuration')
+                  # Log only recognized error codes; never dump response bodies or credentials.
+                  allowed = {'PERMISSION_DENIED', 'UNAUTHENTICATED', 'INVALID_ARGUMENT',
+                             'FAILED_PRECONDITION', 'NOT_FOUND', 'RESOURCE_EXHAUSTED',
+                             'ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'SERVICE_DISABLED',
+                             'USER_PROJECT_DENIED', 'IAM_PERMISSION_DENIED',
+                             'forbidden', 'insufficientPermissions', 'accessNotConfigured',
+                             'permissionDenied', 'authError', 'notFound', 'dailyLimitExceeded',
+                             'rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded',
+                             'invalid_client', 'invalid_grant', 'invalid_scope', 'unauthorized_client'}
+                  codes = set()
+                  try:
+                      body = json.loads(exc.read(65536))
+                      error = body.get('error', {})
+                      if isinstance(error, str):
+                          if error in allowed:
+                              codes.add(error)
+                      elif isinstance(error, dict):
+                          for value in (error.get('status'), error.get('reason')):
+                              if isinstance(value, str) and value in allowed:
+                                  codes.add(value)
+                          for key in ('errors', 'details'):
+                              for item in error.get(key, []):
+                                  if isinstance(item, dict):
+                                      value = item.get('reason')
+                                      if isinstance(value, str) and value in allowed:
+                                          codes.add(value)
+                  except (ValueError, OSError, TypeError, AttributeError):
+                      pass
+                  detail = ', '.join(sorted(codes)) or 'no recognized error reason'
+                  sys.exit(f'{stage}: HTTP {exc.code}; reason: {detail}')
               except (OSError, ValueError):
                   sys.exit(f'{stage}: network or response error')
           data = urllib.parse.urlencode({
@@ -41,7 +70,13 @@ jobs:
               'refresh_token': os.environ[names[2]],
               'grant_type': 'refresh_token'
           }).encode()
-          token = request('OAuth refresh', 'https://oauth2.googleapis.com/token', data)['access_token']
+          auth = request('OAuth refresh', 'https://oauth2.googleapis.com/token', data)
+          token = auth['access_token']
+          scopes = auth.get('scope')
+          if isinstance(scopes, str):
+              print('Blogger write scope granted: ' + ('yes' if 'https://www.googleapis.com/auth/blogger' in scopes.split() else 'no'))
+          else:
+              print('OAuth refresh response did not report scopes.')
           headers = {'Authorization': 'Bearer ' + token}
           base = 'https://www.googleapis.com/blogger/v3'
           url = 'https://jhwlog0821.blogspot.com/'

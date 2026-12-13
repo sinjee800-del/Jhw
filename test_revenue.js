@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {validate,clean,summarize,monthly,day,insights}=require('./docs/revenue.js');
+const {validate,clean,summarize,monthly,day,insights,revenueDrivers}=require('./docs/revenue.js');
 const t=Date.parse('2026-12-13T00:01:00+09:00');
 const rows=[
  validate({date:'2026-12-10',revenue:'10.25',views:'100'}),
@@ -44,4 +44,19 @@ assert.equal(insights(full,0,t).dailyGoal,null);
 const zero=full.map((r,i)=>({...r,revenue:i<7?20:0}));
 assert.equal(insights(zero,1000,t).change,null);
 assert.equal(insights(zero,1000,t).delta,140);
+const drivers=revenueDrivers(full,t);
+assert.equal(drivers.ready,true);
+assert.equal(drivers.traffic,0);
+assert.equal(drivers.yieldEffect,70);
+assert.equal(drivers.delta,70);
+const mix=full.map((r,i)=>({...r,views:i<7?200:100}));
+const d2=revenueDrivers(mix,t);
+assert.equal(d2.traffic,70);
+assert.equal(d2.yieldEffect,0);
+assert.equal(d2.delta,70);
+const d3=revenueDrivers(full.map((r,i)=>({...r,views:i<7?150:100})),t);
+assert.ok(Math.abs(d3.traffic+d3.yieldEffect-d3.delta)<1e-8);
+assert.equal(revenueDrivers(full.slice(1),t).ready,false);
+assert.equal(revenueDrivers(full.map((r,i)=>({...r,views:i===0?null:r.views})),t).ready,false);
+assert.equal(revenueDrivers(full.map(r=>({...r,views:0})),t).ready,false);
 console.log('Revenue tests passed');

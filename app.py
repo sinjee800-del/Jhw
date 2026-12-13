@@ -1,0 +1,111 @@
+import os, json
+import streamlit as st
+from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
+st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
+st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.0')
+st.title('마켓 인사이트 키워드 레이더')
+st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
+def secret(name):
+    try: return os.getenv(name) or st.secrets.get(name,'')
+    except Exception: return os.getenv(name,'')
+with st.sidebar:
+    st.header('연동 설정')
+    kid=secret('NAVER_CLIENT_ID'); sk=secret('NAVER_CLIENT_SECRET')
+    live=bool(kid and sk)
+    mode=st.radio('데이터 모드',['실제 네이버 API','예제 데이터'],index=0 if live else 1)
+    st.info('실제 API 키 설정됨' if live else 'API 키 미설정: README의 NAVER API HUB 연결 안내 참고')
+    st.caption('키는 서버 Secrets에만 저장합니다. 이 화면에 입력하지 마세요.')
+    st.link_button('NAVER API HUB 안내','https://guide.ncloud-docs.com/docs/apihub-use')
+    st.link_button('크리에이터 어드바이저','https://creator-advisor.naver.com/naver_blog/jhw93_/trends')
+    st.caption('크리에이터 어드바이저 로그인 통계와 직접 연결되지 않습니다.')
+client=Hub(kid,sk)
+with st.expander('① 관심 분야 및 기존 글 설정',expanded=True):
+    seeds=st.text_area('검색할 주제 (한 줄에 하나, 최대 10개)','\n'.join(DEFAULT),height=170)
+    posts=st.text_area('이미 발행한 글 제목 또는 핵심 키워드 (한 줄에 하나)',placeholder='젠슨 황 GPU 임대 선언\n2027년 국민연금 인상',height=100)
+    hide=st.checkbox('중복 후보 숨기기',value=False)
+    run=st.button('이슈 후보 발굴',type='primary',use_container_width=True)
+if run:
+    st.session_state.pop('radar',None)
+    queries=lines(seeds)[:10]
+    if not queries: st.warning('관심 분야를 하나 이상 입력하세요.')
+    elif mode=='실제 네이버 API' and not live: st.error('서버 API 키가 필요합니다.')
+    else:
+        raw=[]; errors=[]
+        if mode=='예제 데이터': items=demo()
+        else:
+            with st.spinner('네이버 뉴스 검색 결과 조회 중'):
+                for q in queries:
+                    try: raw.extend(client.search('news',q,40)['items'])
+                    except (RuntimeError,KeyError,TypeError) as e: errors.append(f'{q}: {e}')
+            items=news_items(raw)
+        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now()}
+if 'radar' in st.session_state:
+    d=st.session_state['radar']; items=d['items']; asof=d['asof']
+    st.caption(f'조회 기준: {asof:%Y-%m-%d %H:%M} KST | {d["mode"]} | 네이버 검색 표본 {len(items)}건' if d['mode']=='실제 네이버 API' else '예제 데이터 — 실제 기사·현재 검색량 아님')
+    for err in d['errors']: st.warning(err)
+    candidates=keywords_from(items,d['queries']); results=rank(items,candidates,lines(posts),asof)
+    visible=[r for r in results if r['total']>0 and not(hide and r['duplicate'])]
+    st.subheader('② 이슈 후보 순위')
+    st.caption('기획점수: 최근 6시간 기사 40 + 48시간 표본 20 + 출처 도메인 20 + 최근 증가 신호 20 − 중복 35. 검색량·조회수 예측 아님. 뉴스 날짜는 네이버 제공 시각일 수 있음.')
+    if not visible: st.info('표본에서 일치하는 최신 후보가 없습니다. 검색어를 변경하거나 오류를 확인하세요.')
+    else:
+        for r in visible[:10]:
+            with st.container(border=True):
+                st.markdown('**'+r['keyword'].replace('*','')+'**  ·  기획점수 '+str(r['score'])+'/100')
+                st.progress(r['score']/100)
+                st.caption(f'6시간 {r["recent"]}건 | 48시간 {r["total"]}건 | 출처 도메인 {r["hosts"]}개'+(' | 기존 글 중복 의심' if r['duplicate'] else ''))
+                with st.expander('검색 결과 및 확인 근거'):
+                    for j,a in enumerate(r['articles'][:6],1):
+                        st.write(a['title']); st.caption(f'{a["date"]:%m/%d %H:%M} KST · {a["host"]}')
+                        if a['url'] and d['mode']!='예제 데이터': st.link_button(f'{r["keyword"]} · 기사 {j} 원문',a['url'])
+        selected=st.selectbox('글 작성 후보 선택',[r['keyword'] for r in visible])
+        st.code(draft_prompt(selected),language=None)
+        st.download_button('글 기획 요청문 저장',draft_prompt(selected),file_name='blog_prompt.txt')
+    st.caption('중복은 입력한 제목/키워드와 문자열을 비교한 결과이며, 모든 기존 글을 자동으로 검사하지 않습니다.')
+else:
+    st.info('이슈 후보 발굴 버튼을 누르면 분석을 시작합니다.')
+st.divider()
+st.subheader('③ 검색어 트렌드 비교')
+kw=st.text_input('비교할 검색어 (쉼표로 구분, 최대 5개)','국민연금, 반도체, 환율')
+period=st.select_slider('조회 기간',options=[7,15,30,90],value=15)
+mobile=st.checkbox('모바일 검색만 비교')
+if st.button('데이터랩 조회',use_container_width=True):
+    st.session_state.pop('trend',None)
+    keys=list(dict.fromkeys(x.strip() for x in kw.split(',') if x.strip()))
+    if mode!='실제 네이버 API' or not live: st.warning('실제 검색 추이는 API 키 설정 후 조회 가능합니다. 가짜 검색량은 제공하지 않습니다.')
+    elif not 1<=len(keys)<=5: st.error('검색어 1~5개를 입력하세요.')
+    else:
+        try: st.session_state['trend']=client.trend(keys,period,'mo' if mobile else '')
+        except (RuntimeError,ValueError) as e: st.error(str(e))
+if mode=='실제 네이버 API' and 'trend' in st.session_state:
+    import pandas as pd
+    result=st.session_state['trend']; columns={}
+    for row in result.get('results',[]):
+        points=row.get('data',[]); summary=trend_summary(points)
+        if not summary: continue
+        delta=summary['delta']; st.metric(row['title'],f"{summary['latest']:.1f}",f'{delta:+.1f}p vs 앞선 최대 7개 관측일 평균' if delta is not None else None)
+        st.caption('최근 데이터 기준일: '+summary['date'])
+        columns[row['title']]=pd.Series({x['period']:x['ratio'] for x in points})
+    if columns: st.line_chart(pd.DataFrame(columns).sort_index())
+    else: st.warning('조회 가능한 검색 추이가 없습니다.')
+    st.caption('출처: 네이버 데이터랩. 동일 요청에서 최고 검색량을 100으로 정규화한 상대 지수이며 실제 검색 횟수가 아닙니다. 최신 데이터는 지연될 수 있습니다.')
+st.divider(); st.subheader('④ 경쟁 블로그 확인')
+q=st.text_input('경쟁 게시물을 확인할 검색어','국민연금 인상')
+if st.button('블로그 검색',use_container_width=True):
+    st.session_state.pop('blogs',None)
+    if mode!='실제 네이버 API' or not live: st.warning('실제 API 연결이 필요합니다.')
+    elif not q.strip(): st.warning('검색어를 입력하세요.')
+    else:
+        try: st.session_state['blogs']=(q,client.search('blog',q,30,'sim'))
+        except RuntimeError as e: st.error(str(e))
+if mode=='실제 네이버 API' and 'blogs' in st.session_state:
+    from engine import clean
+    query, b=st.session_state['blogs']; st.caption(f'조회 검색어: {query} · 네이버 검색 결과')
+    st.metric('API 검색 결과 총수 (경쟁 난이도 아님)',f"{b.get('total',0):,}")
+    for i,a in enumerate(b.get('items',[]),1):
+        st.write(f"{i}. {clean(a.get('title'))}"); st.caption(f"{clean(a.get('bloggername'))} · {a.get('postdate','')}")
+        url=safe_url(a.get('link')); 
+        if url: st.link_button(f'게시물 {i} 확인',url)
+    st.caption('API 유사도 정렬이며 실제 모바일 통합검색 순위와 다를 수 있습니다.')
+st.divider(); st.caption('V1.0 · 자동 발행 없음 · 시간별 자동 수집 없음 · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

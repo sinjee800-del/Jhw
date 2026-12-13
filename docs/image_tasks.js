@@ -54,7 +54,7 @@
    card.append(title,note,state,save,b);area.append(card);
   }
  }
- root.marketImageTasks={backupAdapter:{key:KEY,read:()=>({schema:1,projects}),validate:d=>({schema:1,projects:clean(d)}),ready:()=>storageOK},setTopic:(topic,chapters)=>{$('imagetopic').value=String(topic).slice(0,200);if(COUNTS.includes(chapters))$('imagecount').value=String(chapters);$('imageform').scrollIntoView({block:'start'});}};
+ root.marketImageTasks={openProject:id=>{if(!projects.some(p=>p.id===id))return;if(!confirm('이미지 관리 화면에 저장하지 않은 작업 메모가 있다면 먼저 저장하세요. 선택 프로젝트를 열까요?'))return;active=id;render();$('imagetasks').scrollIntoView({block:'start'});},backupAdapter:{key:KEY,read:()=>({schema:1,projects}),validate:d=>({schema:1,projects:clean(d)}),ready:()=>storageOK},setTopic:(topic,chapters)=>{$('imagetopic').value=String(topic).slice(0,200);if(COUNTS.includes(chapters))$('imagecount').value=String(chapters);$('imageform').scrollIntoView({block:'start'});}};
  $('imageform').onsubmit=e=>{e.preventDefault();try{if(projects.length>=100)throw Error('최대 100개 프로젝트');const id=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);const p=create(id,$('imagetopic').value,Number($('imagecount').value),$('imageheadings').value.split(/\r?\n/));active=p.id;msg('프로젝트 등록 완료');persist([p,...projects]);$('imageform').reset();}catch(err){msg(err.message);}};
  $('imageproject').onchange=()=>{active=$('imageproject').value;render();};
  $('imagemissing').onclick=()=>{const p=projects.find(x=>x.id===active);if(p)copy(summary(p).missing.map(i=>prompt(p,i)).join('\n\n---\n\n'));};

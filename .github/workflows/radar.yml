@@ -13,7 +13,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,6 +25,12 @@ jobs:
         run: python -m compileall -q .
       - name: Unit tests
         run: python -m unittest discover -v
+      - name: Install app dependencies for UI smoke test
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: python -m pip install -r requirements.txt
+      - name: Streamlit demo smoke test
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: python smoke_app.py
       - name: Collect public RSS data
         if: github.event_name != 'push'
         run: python snapshot.py

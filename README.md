@@ -1,4 +1,4 @@
-# MARKET INSIGHT — 키워드 레이더 V1.2
+# MARKET INSIGHT — 키워드 레이더 V1.3
 
 ## 웹 배포
 1. https://share.streamlit.io 에서 GitHub 계정으로 로그인합니다.
@@ -24,7 +24,7 @@ python -m unittest discover -v
 ```
 
 ## 한계
-기획 점수는 실제 검색량이나 통합검색 순위가 아닙니다. 데이터랩은 상대 지수입니다. 직접 입력한 제목 및 공개 블로그 RSS에 포함된 최근 글 제목으로 중복 의심을 확인합니다. 전체 과거 글이나 본문은 검사하지 않습니다. 크리에이터 어드바이저 로그인 통계, 자동 발행 및 시간별 자동 수집은 지원하지 않습니다. 예제 뉴스는 가상입니다. 실제 API는 인증키가 없어 실연동 미검증 상태입니다.
+기획 점수는 실제 검색량이나 통합검색 순위가 아닙니다. 데이터랩은 상대 지수입니다. 직접 입력한 제목 및 공개 블로그 RSS에 포함된 최근 글 제목으로 중복 의심을 확인합니다. 전체 과거 글이나 본문은 검사하지 않습니다. 크리에이터 어드바이저 로그인 통계, 자동 발행은 지원하지 않습니다. 시간별 공개 RSS 수집은 GitHub Actions 설정으로 제공되며 실행 상태는 별도 확인해야 합니다. 예제 뉴스는 가상입니다. 실제 API는 인증키가 없어 실연동 미검증 상태입니다.
 공식 문서:
 - https://api.ncloud-docs.com/docs/naver-api-hub-search-news
 - https://api.ncloud-docs.com/docs/naver-api-hub-search-blog
@@ -43,3 +43,10 @@ python -m unittest discover -v
 - 검색형·홈피드형·통합형 제목 템플릿 및 후보 순위 CSV 다운로드.
 - 출처: https://www.ecb.europa.eu/home/html/rss.en.html / https://www.bea.gov/resources/for-developers / https://developers.naver.com/notice/article/27228
 - 새 회귀 테스트를 추가했으나 실행 및 Streamlit 배포 검증은 아직 수행하지 않았습니다.
+
+## V1.3 시간별 수집 및 검증
+- GitHub Actions: https://github.com/sinjee800-del/Jhw/actions
+- main 변경 시 Python 구문 검사와 unittest 실행을 요청합니다. 매시간 17분 예약 실행 및 수동 실행 시 공개기관 RSS 스냅샷을 생성합니다. 실행은 GitHub 서비스 상황에 따라 늦거나 누락될 수 있습니다.
+- 결과는 public-rss-snapshot 아티팩트로 7일간 보관하도록 설정했습니다. 다운로드 후 snapshot.json을 앱의 ⑤ 메뉴에서 불러오세요. 인증키, 개인 블로그 통계, 비공개 정보는 수집하지 않습니다.
+- 로컬 수집: python snapshot.py --output snapshot.json
+- Actions 설정과 코드는 등록했지만 실제 실행 및 배포 결과는 확인 전입니다.

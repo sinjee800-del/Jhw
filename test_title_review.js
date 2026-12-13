@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {assess,compare,examples}=require('./docs/title_review.js');
+const a=assess('국민연금','국민연금 신청 조건과 대상 확인 방법','방법·조건');
+assert.equal(a.score,100);
+assert.equal(a.checks[0].points,35);
+assert.equal(assess('국민연금','신청 방법과 조건 안내','방법·조건').checks[0].points,0);
+assert.equal(assess('금리','금리 전망과 영향','방법·조건').checks[2].points,0);
+assert.equal(assess('금리','금리 금리 무조건 상승','').checks[4].points,0);
+assert.equal(compare('금리',['금리 전망','금리 전망!','금리 인상 이유']).length,2);
+assert.equal(compare('금리',Array.from({length:20},(_,i)=>'금리 '+i)).length,10);
+assert.equal(examples('금리').length,3);
+assert.throws(()=>assess('금','금리 전망'));
+assert.throws(()=>assess('금리','금리 전망','invalid'));
+console.log('Title review tests passed');

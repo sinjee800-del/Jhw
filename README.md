@@ -1,4 +1,4 @@
-# MARKET INSIGHT — 키워드 레이더 V2.1
+# MARKET INSIGHT — 키워드 레이더 V2.2
 
 ## 웹 배포
 1. https://share.streamlit.io 에서 GitHub 계정으로 로그인합니다.
@@ -90,3 +90,9 @@ python -m unittest discover -v
 - Actions → Publish Market Insight Lite → Run workflow (main)를 실행합니다. 이후 기존 시간별 공개 RSS 수집 작업이 성공하면 배포 워크플로가 해당 스냅샷을 받아 갱신하도록 구성했습니다. 데이터가 모두 실패하면 새 배포를 하지 않습니다.
 - 예상 프로젝트 페이지 주소: https://sinjee800-del.github.io/Jhw/ (Pages 활성화 및 실제 배포 성공 후 사용 가능). 현재 접속 성공 여부 미확인.
 - 네이버 API·Streamlit 없이 사용 가능하지만 최신 자료는 성공한 예약 실행에 의존합니다. 비공개 통계 자동 수집·전체 네이버 검색량·원고/이미지 자동 생성은 제공하지 않습니다.
+
+## V2.2 국내 뉴스 탐색 확대
+- 간편 웹페이지에 한국경제, 매일경제, 연합뉴스, SBS, 뉴시스 공식 RSS 안내 및 정책브리핑 원문 사이트 바로가기를 추가했습니다. 언론사 RSS 기사 자동 수집·공개 재배포는 사용 허락 확인 전 활성화하지 않습니다.
+- 직접 발견한 주제와 원문 주소를 입력해 중복 의심을 확인하고 ChatGPT 작성 요청문을 만들 수 있습니다. 브라우저에서만 처리합니다.
+- 공식기관 자동 수집에 고용노동부 정책자료 및 입법·행정예고 RSS 두 개를 추가했습니다. 출처 안내: https://www.moel.go.kr/site/rss/rssList.do . 실제 접속 여부는 수집 결과 확인이 필요합니다.
+- 간편 웹페이지의 재배포는 예약 수집 성공 시 또는 Publish Market Insight Lite 수동 실행 시 진행됩니다.

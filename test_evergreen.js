@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {windows,recurring,trendEvidence,prompt}=require('./docs/evergreen.js');
+const t=Date.parse('2026-12-13T12:00:00+09:00');
+const periods=windows('2026-12-12');
+const rows=periods.flatMap(p=>Array.from({length:3},(_,i)=>({keyword:'퇴직금',count:5,date:new Date(Date.parse(p.start)+i*86400000).toISOString().slice(0,10)})));
+const r=recurring(rows,t)[0];
+assert.equal(r.repeated,true);
+assert.equal(r.total,45);
+assert.equal(recurring(rows.slice(1),t)[0].repeated,false);
+const data={timeUnit:'date',endDate:'2026-12-12',results:[{title:'퇴직금',data:Array.from({length:90},(_,i)=>({period:new Date(Date.parse(periods[0].start)+i*86400000).toISOString().slice(0,10),ratio:20}))}]};
+assert.equal(trendEvidence(data,t)[0].observed,true);
+assert.equal(trendEvidence({...data,results:[{...data.results[0],data:data.results[0].data.slice(1)}]},t)[0].complete,false);
+assert.deepEqual(trendEvidence(data,t+4*86400000),[]);
+assert.ok(!prompt('퇴직금',{traffic:r}).includes('비공개 운영 참고'));
+assert.ok(prompt('퇴직금',{traffic:r},true).includes('비공개 운영 참고'));
+assert.throws(()=>prompt(''));
+console.log('Evergreen research tests passed');

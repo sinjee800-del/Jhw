@@ -6,6 +6,8 @@ from email.utils import format_datetime
 from concurrent.futures import ThreadPoolExecutor
 from engine import KST, date_of, news_items
 FEEDS={
+ '고용노동부 정책자료':'https://www.moel.go.kr/rss/policy.do',
+ '고용노동부 입법·행정예고':'https://www.moel.go.kr/rss/lawinfo.do',
  '유럽중앙은행 주요 발표':'https://www.ecb.europa.eu/rss/press.html',
  '유럽중앙은행 통계':'https://www.ecb.europa.eu/rss/statpress.html',
  '미국 경제분석국 GDP·소비':'https://apps.bea.gov/rss/rss.xml',

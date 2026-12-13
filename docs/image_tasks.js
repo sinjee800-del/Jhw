@@ -33,7 +33,7 @@
  let projects=[],active='',storageOK=true;
  const msg=t=>{$('imagestatus').textContent=t;};
  try{const raw=localStorage.getItem(KEY);if(raw)projects=clean(JSON.parse(raw));}catch{storageOK=false;msg('기록 읽기 실패. 임시 모드로 실행하며 기존 저장소는 덮어쓰지 않습니다.');}
- function persist(next){if(storageOK){try{localStorage.setItem(KEY,JSON.stringify({schema:1,projects:next}));}catch{storageOK=false;msg('저장 실패: 현재 화면의 기록을 백업하세요.');}}projects=next;render();}
+ function persist(next){if(storageOK){try{localStorage.setItem(KEY,JSON.stringify({schema:1,projects:next}));}catch{storageOK=false;msg('저장 실패: 현재 화면의 기록을 백업하세요.');}}projects=next;render();document.dispatchEvent(new Event('imagestaskchange'));}
  function change(p,index,patch){persist(projects.map(x=>x.id===p.id?validate({...x,tasks:x.tasks.map(t=>t.index===index?{...t,...patch}:t)}):x));}
  async function copy(s){try{await navigator.clipboard.writeText(s);msg('제작 요청문 복사 완료');}catch{ $('imageprompt').textContent=s;msg('자동 복사 실패. 아래 요청문을 직접 복사하세요.');}}
  function render(){

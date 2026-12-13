@@ -58,7 +58,7 @@
    const b=make('button','수정');b.type='button';b.className='secondary';b.onclick=()=>{$('revdate').value=r.date;$('revamount').value=r.revenue;$('revviews').value=r.views??'';$('revform').scrollIntoView({block:'start'});};
    const del=make('button','삭제');del.type='button';del.className='secondary';del.onclick=()=>{if(confirm('이 날짜의 수익 기록을 삭제할까요?'))persist({...data,rows:data.rows.filter(x=>x.date!==r.date)});};card.append(b,del);list.append(card);}
  }
- root.marketRevenue={reportRows:()=>data.rows.map(({date,revenue,views})=>({date,revenue,views})),summary:(month)=>({...summarize(data.rows,month,data.goal),goal:data.goal})};
+ root.marketRevenue={backupAdapter:{key:KEY,read:()=>data,validate:clean,ready:()=>storageOK},reportRows:()=>data.rows.map(({date,revenue,views})=>({date,revenue,views})),summary:(month)=>({...summarize(data.rows,month,data.goal),goal:data.goal})};
  $('revmonth').value=day(Date.now()).slice(0,7);$('revdate').value=day(Date.now()-86400000);$('revgoal').value=data.goal;
  $('revmonth').onchange=render;
  $('revform').onsubmit=e=>{e.preventDefault();try{const r=validate({date:$('revdate').value,revenue:$('revamount').value,views:$('revviews').value});if(r.date>=day(Date.now()))throw Error('집계가 끝난 어제 이전 날짜만 기록하세요.');const exists=data.rows.some(x=>x.date===r.date);if(exists&&!confirm('같은 날짜의 기록을 수정할까요?'))return;const rows=data.rows.filter(x=>x.date!==r.date);if(rows.length>=1500)throw Error('최대 1500일 기록 가능');$('revmonth').value=r.date.slice(0,7);msg('기록 반영 완료');persist({...data,rows:[...rows,r]});$('revamount').value='';$('revviews').value='';}catch(e){msg(e.message);}};

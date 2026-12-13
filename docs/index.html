@@ -45,6 +45,7 @@ function render(){
  if(!picks.length)area.append(el('p','조건에 맞는 글감이 없습니다. 중복 조건이나 자료 최신성을 확인하세요.'));
  picks.forEach((r,i)=>{const a=el('article');a.append(el('h3',(i+1)+'위 · '+r.keyword),el('p',r.priority+'점','score'));const p=el('progress');p.max=100;p.value=r.priority;a.append(p,el('p','최근 6시간 '+r.recent+'건 · 48시간 '+r.total+'건 · 출처 도메인 '+r.hosts+'개','muted'));if(r.duplicate)a.append(el('p','기존 글 중복 의심','warning'));const ul=el('ul');r.articles.forEach(src=>{const li=el('li',src.title+' · '+kst(src.date));if(!example&&src.url){const l=el('a',' 원문');l.href=src.url;l.target='_blank';l.rel='noopener noreferrer';li.append(l)}ul.append(li)});a.append(ul);area.append(a);const opt=el('option',r.keyword);opt.value=r.keyword;$('topic').append(opt)});
  if(picks.some(p=>p.keyword===previous))$('topic').value=previous;
+ if($('topic').value!==previous)$('facts').value='';
  updatePrompt();
 }
 function updatePrompt(){
@@ -58,6 +59,6 @@ $('refresh').onclick=refresh;$('demo').onclick=()=>{++request;load({schema:1,col
 $('file').onchange=async e=>{const ticket=++request;const f=e.target.files[0];if(!f)return;try{if(f.size>2000000)throw Error('파일 크기 제한 초과');const data=JSON.parse(await f.text());if(ticket===request)load(data)}catch(err){if(ticket===request)$('warnings').textContent='파일 읽기 실패: '+err.message}};
 $('existing').oninput=render;$('exclude').onchange=render;$('topic').onchange=()=>{$('facts').value='';updatePrompt()};$('chapters').onchange=updatePrompt;$('facts').oninput=updatePrompt;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').textContent);$('copystatus').textContent='복사했습니다.'}catch{$('copystatus').textContent='자동 복사 불가: 아래 기획문을 직접 선택해 복사하세요.'}};
-$('save').onclick=()=>{const u=URL.createObjectURL(new Blob([$ ('prompt').textContent],{type:'text/plain;charset=utf-8'}));const a=el('a');a.href=u;a.download='market_insight_brief.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('save').onclick=()=>{const u=URL.createObjectURL(new Blob([$('prompt').textContent],{type:'text/plain;charset=utf-8'}));const a=el('a');a.href=u;a.download='market_insight_brief.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 refresh();
 </script></main></body></html>

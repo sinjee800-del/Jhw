@@ -6,6 +6,9 @@ from email.utils import format_datetime
 from concurrent.futures import ThreadPoolExecutor
 from engine import KST, date_of, news_items
 FEEDS={
+ '유럽중앙은행 주요 발표':'https://www.ecb.europa.eu/rss/press.html',
+ '유럽중앙은행 통계':'https://www.ecb.europa.eu/rss/statpress.html',
+ '미국 경제분석국 GDP·소비':'https://apps.bea.gov/rss/rss.xml',
  '한국은행 보도자료':'https://www.bok.or.kr/portal/bbs/B0000552/news.rss?menuNo=200690',
  '한국은행 주간보도계획':'https://www.bok.or.kr/portal/bbs/P0001726/news.rss?menuNo=200039',
  '미국 연준 보도자료':'https://www.federalreserve.gov/feeds/press_all.xml',

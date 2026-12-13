@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {build}=require('./docs/source_search.js');
+const r=build('금리 & 환율','Bank rate & yen','JP');
+assert.equal(r.length,10);
+assert.equal(new URL(r[0].url).searchParams.get('query'),'금리 & 환율');
+const jp=r.find(x=>x.name==='Google 뉴스 JP');
+assert.equal(new URL(jp.url).searchParams.get('gl'),'JP');
+assert.equal(new URL(jp.url).searchParams.get('q'),'Bank rate & yen');
+assert.equal(new URL(r.find(x=>x.name==='YouTube').url).searchParams.get('search_query'),'Bank rate & yen');
+assert.equal(new URL(build('물가')[7].url).searchParams.get('search_query'),'물가');
+assert.ok(r.every(x=>new URL(x.url).protocol==='https:'));
+assert.throws(()=>build('', '', 'US'));
+assert.throws(()=>build('금리','','invalid'));
+console.log('Source search tests passed');

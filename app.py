@@ -1,4 +1,5 @@
 import os, json
+from recommend import recommendations, brief
 from blog_stats import parse_daily, parse_keywords, summarize, planning_prompt
 from editorial import own_blog, near_posts, titles, export_rank
 from public_feeds import FEEDS, fetch_feeds
@@ -6,7 +7,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.4')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.5')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -53,6 +54,7 @@ if run:
                     except (RuntimeError,KeyError,TypeError) as e: errors.append(f'{q}: {e}')
             items=news_items(raw)
         st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts,'own':own,'own_error':own_error}
+current_candidates=[]
 if 'radar' in st.session_state:
     d=st.session_state['radar']; items=d['items']; asof=d['asof']
     st.caption(f'조회 기준: {asof:%Y-%m-%d %H:%M} KST | {d["mode"]} | 네이버 검색 표본 {len(items)}건' if d['mode']=='실제 네이버 API' else ('예제 데이터 — 실제 기사·현재 검색량 아님' if d['mode']=='예제 데이터' else '공식기관 RSS 표본 — 뉴스 전체나 검색량이 아님'))
@@ -77,6 +79,7 @@ if 'radar' in st.session_state:
         if near and not r['duplicate']: r['score']=max(0,r['score']-35)
         r['duplicate']=list(dict.fromkeys(r['duplicate']+[p['title'] for p in near]))
     results.sort(key=lambda r:(r['score'],r['recent'],r['total']),reverse=True)
+    current_candidates=results
     visible=[r for r in results if r['total']>0 and not(hide and r['duplicate'])]
     st.subheader('② 이슈 후보 순위')
     st.caption('기획점수: 최근 6시간 기사 40 + 48시간 표본 20 + 출처 도메인 20 + 최근 증가 신호 20 − 중복 35. 검색량·조회수 예측 아님. 뉴스 날짜는 네이버 제공 시각일 수 있음.')
@@ -225,4 +228,30 @@ with st.expander('유입 검색어 분석'):
 if st.button('분석 결과 세션에서 지우기'):
     for k in ('daily_stats','keyword_stats'): st.session_state.pop(k,None)
     st.rerun()
-st.divider(); st.caption('V1.4 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider()
+st.subheader('⑦ 내 블로그 맞춤 글감 추천')
+st.caption('뉴스 기반 기획점수와 직접 입력한 유입 검색어의 문자열 일치도를 활용합니다. 검색량이나 예상 조회수가 아닙니다.')
+if not current_candidates:
+    st.info('①에서 이슈 후보를 먼저 발굴하세요.')
+else:
+    data_mode=st.session_state['radar']['mode']
+    if data_mode=='예제 데이터': st.warning('예제 기사 기반 추천입니다. 실제 뉴스 추천이 아닙니다.')
+    use_traffic=st.checkbox('⑥에서 분석한 유입 검색어 반영',value=True,key='rec_traffic')
+    traffic=st.session_state.get('keyword_stats',[]) if use_traffic else []
+    if traffic: st.caption(f'유입 검색어 입력 표본 {len(traffic)}개 · 뉴스 기획점수 80% + 일치 가점 최대 20점')
+    else: st.caption('유입 자료 없음 또는 미반영: 기존 뉴스 기획점수 사용')
+    exclude=st.checkbox('기존 글 중복 의심 후보 제외',value=True,key='rec_exclude')
+    ranked=recommendations(current_candidates,traffic,exclude)
+    if not ranked: st.info('조건에 맞는 최근 이슈 후보가 없습니다.')
+    for i,row in enumerate(ranked[:5],1):
+        with st.container(border=True):
+            st.write(f"{i}위 · {row['keyword']} | {row['priority']}점")
+            st.progress(row['priority']/100)
+            st.caption(f"{row['category']} · 뉴스 기획점수 {row['base_score']}점 · 유입 일치 가점 {row['affinity']}점")
+            if row['traffic_matches']: st.write('일치 검색어: '+', '.join(f'{k} ({n}회)' for k,n in row['traffic_matches']))
+            if row['duplicate']: st.warning('중복 의심: '+', '.join(row['duplicate'][:3]))
+            with st.expander('작성 기획 및 출처'):
+                st.code(brief(row),language=None)
+                st.download_button('글 기획문 저장',brief(row),file_name=f'brief_{i}.txt',key=f'brief_{i}')
+    st.caption('같은 키워드에 새 사건이 있어도 중복으로 표시될 수 있습니다. 기존 게시물 내용과 최신 사실을 확인한 후 발행하세요.')
+st.divider(); st.caption('V1.5 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

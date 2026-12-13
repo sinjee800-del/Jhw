@@ -50,6 +50,8 @@ jobs:
           node test_personal_recommend.js
           node --check docs/source_search.js
           node test_source_search.js
+          node --check docs/trend_compare.js
+          node test_trend_compare.js
       - name: Unit tests
         run: python -m unittest discover -v
       - name: Install app dependencies for UI smoke test

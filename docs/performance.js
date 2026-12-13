@@ -45,7 +45,27 @@ function summarize(rows){
  searchShare:knownViews?100*known.reduce((s,r)=>s+r.search,0)/knownViews:null,searchN:known.length,
  types:group(r=>r.type),categories:group(r=>r.category),hours:group(r=>{const h=Number(r.published.slice(11,13));return h<6?'00~05시':h<12?'06~11시':h<18?'12~17시':'18~23시';})};
 }
-const api={validate,cleanList,summarize,identity};
+function median(values){
+ if(!values.length)return null;
+ const a=[...values].sort((x,y)=>x-y),i=Math.floor(a.length/2);
+ return a.length%2?a[i]:(a[i-1]+a[i])/2;
+}
+function strategy(rows,days=30,asof=Date.now()){
+ if(![30,90,365].includes(days)||!Number.isFinite(asof))throw Error('분석 기간 오류');
+ const valid=rows.filter(r=>{const t=Date.parse(r.published+':00+09:00');return t>=asof-days*86400000&&t+86400000<=asof;});
+ const baseline=median(valid.map(r=>r.views));
+ const group=key=>{
+  const map=new Map();
+  for(const r of valid){const k=key(r);if(!map.has(k))map.set(k,[]);map.get(k).push(r.views);}
+  const all=[...map].map(([label,values])=>({label,n:values.length,median:median(values),mean:values.reduce((s,v)=>s+v,0)/values.length}));
+  const eligible=all.filter(g=>g.n>=5).sort((a,b)=>b.median-a.median||b.n-a.n||a.label.localeCompare(b.label,'ko'));
+  const first=eligible[0],second=eligible[1];
+  const candidate=valid.length>=10&&first&&second&&first.median>second.median&&first.median>baseline?first:null;
+  return {groups:all.sort((a,b)=>b.median-a.median||b.n-a.n),candidate,reason:valid.length<10?'전체 표본 10개 미만':eligible.length<2?'그룹별 5개 이상인 비교 대상이 2개 미만':!candidate?'뚜렷한 중앙값 차이 없음':'후속 실험 후보'};
+ };
+ return {n:valid.length,baseline,days,types:group(r=>r.type),categories:group(r=>r.category),hours:group(r=>{const h=Number(r.published.slice(11,13));return h<6?'00~05시':h<12?'06~11시':h<18?'12~17시':'18~23시';})};
+}
+const api={validate,cleanList,summarize,identity,median,strategy};
 if(typeof module==='object'&&module.exports){module.exports=api;return;}
 const $=id=>document.getElementById(id);
 if(!$('postform'))return;
@@ -58,6 +78,20 @@ function persist(next){
  rows=next;render();
 }
 function fmt(n){return n===null?'—':n.toLocaleString('ko-KR',{maximumFractionDigits:1});}
+function renderStrategy(){
+ const area=$('strategyresults');if(!area)return;area.replaceChildren();
+ const report=strategy(rows,Number($('strategyrange').value));
+ area.append(make('p','최근 '+report.days+'일 · 완료된 게시물 '+report.n+'개 · 전체 중앙값 '+fmt(report.baseline)+'회'));
+ for(const [title,group] of [['추천 주제 분야',report.categories],['추천 글 유형',report.types],['추천 발행 시간대 (KST)',report.hours]]){
+  const card=make('article');card.append(make('h3',title));
+  if(group.candidate){const g=group.candidate;card.append(make('p',g.label+' · 중앙값 '+fmt(g.median)+'회 · '+g.n+'개'),make('p','다음 주 소규모 비교 실험 후보입니다. 고정 전략이나 조회수 보장이 아닙니다.'));}
+  else card.append(make('p','추천 보류: '+group.reason));
+  for(const g of group.groups){card.append(make('small',g.label+' · 중앙값 '+fmt(g.median)+'회 · 평균 '+fmt(g.mean)+'회 · '+g.n+'개'+(g.n<5?' (표본 부족)':'')),make('br'));}
+  area.append(card);
+ }
+ area.append(make('p','운영 제안: 동일 분야와 글 유형의 게시물을 다른 시간대에 발행하고 첫 24시간 성과를 추가 기록하세요. 세 가지 추천은 각각 계산하므로 조합의 효과를 입증하지 않습니다.'));
+}
+if($('strategyrange'))$('strategyrange').onchange=renderStrategy;
 function render(){
  const area=$('postanalysis');area.replaceChildren();const s=summarize(rows);
  area.append(make('p','비교 대상 '+s.n+'개 · 24시간 평균 조회수 '+fmt(s.mean)+'회'));
@@ -73,6 +107,7 @@ function render(){
   const b=make('button','기록 삭제');b.type='button';b.className='secondary';b.onclick=()=>{if(confirm('이 게시물의 기록을 삭제할까요?'))persist(rows.filter(x=>identity(x)!==identity(r)));};card.append(b);list.append(card);
  }
  $('postbackup').disabled=!rows.length;
+ renderStrategy();
 }
 $('postform').onsubmit=e=>{
  e.preventDefault();

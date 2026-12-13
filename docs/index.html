@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="referrer" content="no-referrer"><title>마켓 인사이트 · 간편 레이더</title>
+<style>
+:root{color-scheme:dark;--bg:#101e32;--panel:#192d46;--gold:#edcb83;--muted:#b9c7d9;--line:#3c506a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7fa;font:16px/1.6 system-ui,sans-serif}main{max-width:840px;margin:auto;padding:20px 16px 48px}h1,h2,h3{line-height:1.35}h1{font-size:clamp(25px,5vw,38px);margin:8px 0}h2{font-size:20px}h3{font-size:18px;margin:0}small,.muted{color:var(--muted)}.brand{color:var(--gold);font-size:12px;letter-spacing:2px;font-weight:700}section,article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}label{display:block;font-weight:650;margin:8px 0}textarea,input,select,button{font:inherit}textarea,input[type=file],select{width:100%;margin:4px 0 10px}textarea,select{padding:10px;border:1px solid var(--line);border-radius:8px;background:#101e32;color:#fff}button{background:var(--gold);color:#172336;border:0;border-radius:8px;font-weight:700;padding:10px 14px;cursor:pointer;min-height:44px}button.secondary{background:#263c57;color:#fff;border:1px solid var(--line)}button:disabled{opacity:.5}button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}.actions{display:flex;flex-wrap:wrap;gap:8px}.warning{color:#ffe0a4;white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--gold);overflow-wrap:anywhere}progress{width:100%;accent-color:var(--gold);height:10px}article p{margin:6px 0}article ul{padding-left:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}#status{white-space:pre-wrap;overflow-wrap:anywhere}.score{color:var(--gold);font-weight:700}footer{margin-top:22px;color:var(--muted);font-size:13px}
+</style></head><body><main>
+<div class="brand">MARKET INSIGHT · LITE V2.1</div><h1>오늘의 키워드 레이더</h1><p class="muted">Streamlit이나 네이버 API 없이 공개 경제자료 스냅샷을 확인하고 글감을 기획해요.</p>
+<section><h2>1. 데이터 불러오기</h2><div class="actions"><button id="refresh">공개 자료 새로고침</button><button class="secondary" id="demo">예제 체험</button></div>
+<label for="file">또는 GitHub Actions의 snapshot.json 선택</label><input id="file" type="file" accept=".json,application/json"><p id="status" role="status">공개 자료를 불러오는 중입니다.</p><p class="warning" id="warnings"></p><a href="https://github.com/sinjee800-del/Jhw/actions" target="_blank" rel="noopener noreferrer">자동 수집 기록 확인</a></section>
+<section><h2>2. 기존 글 중복 검사</h2><label for="existing">이미 작성한 주제나 글 제목 (한 줄에 하나)</label><textarea id="existing" rows="4" placeholder="국민연금 인상&#10;달러 환율 전망"></textarea><label><input type="checkbox" id="exclude" checked> 중복 의심 글감 숨기기</label><small>입력은 이 브라우저 화면에서만 처리됩니다. 서버나 GitHub로 전송하지 않습니다.</small></section>
+<section><h2>3. 추천 글감 TOP 5</h2><p class="muted">뉴스 기반 기획점수이며 검색량이나 예상 조회수가 아닙니다.</p><div id="results" aria-live="polite"></div></section>
+<section><h2>4. 원고 기획문 만들기</h2><label for="topic">작성할 글감</label><select id="topic"><option>먼저 자료를 불러오세요.</option></select><label for="chapters">챕터 수</label><select id="chapters"><option>4</option><option>6</option><option>8</option><option selected>10</option></select><label for="facts">원문 확인 메모 (선택)</label><textarea id="facts" rows="3" placeholder="확인한 수치, 발표일, 사건일 등"></textarea>
+<div class="actions"><button id="copy" disabled>ChatGPT 작성 요청문 복사</button><button id="save" class="secondary" disabled>기획문 저장</button></div><p id="copystatus" role="status"></p><pre id="prompt"></pre></section>
+<footer>공식 자료의 제목·발행 시각·링크만 표시합니다. 원문 내용과 사실 여부는 직접 검증하세요. 자동 발행이나 이미지 생성은 하지 않습니다.</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const norm=s=>String(s??'').toLowerCase().replace(/[^가-힣a-z0-9]/g,'');
+const str=(v,n=500)=>typeof v==='string'?v.slice(0,n):'';
+const count=v=>Number.isInteger(v)&&v>=0&&v<=1000000?v:0;
+const score=v=>Math.min(100,count(v));
+const link=v=>{try{const u=new URL(v);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}};
+const kst=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'} )+' KST':'시각 미확인'};
+let snapshot=null,picks=[],example=false,request=0;
+function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
+function parse(data){
+ if(!data||data.schema!==1||!Array.isArray(data.candidates)||!Number.isFinite(Date.parse(data.collected_at)))throw Error('지원하지 않는 스냅샷 형식입니다.');
+ return {collected_at:data.collected_at,sample_size:count(data.sample_size),recent_sample_size:count(data.recent_sample_size),errors:Array.isArray(data.errors)?data.errors.slice(0,20).map(x=>str(x)):[],candidates:data.candidates.slice(0,100).filter(x=>x&&typeof x.keyword==='string'&&norm(x.keyword)).map(x=>({keyword:str(x.keyword,100),score:score(x.score),recent:count(x.recent),total:count(x.total),hosts:count(x.hosts),articles:Array.isArray(x.articles)?x.articles.slice(0,10).filter(a=>a&&typeof a.title==='string').map(a=>({title:str(a.title),url:link(a.url),date:str(a.date,80)})):[]}))};
+}
+function load(data,demo=false){snapshot=parse(data);example=demo;$('facts').value='';render();}
+function duplicates(k){const key=norm(k);return $('existing').value.split(/\n/).map(norm).filter(Boolean).some(x=>key.length>=2&&(x.includes(key)||(x.length>=3&&key.includes(x))));}
+function render(){
+ const area=$('results');area.replaceChildren();const previous=$('topic').value;$('topic').replaceChildren();picks=[];
+ if(!snapshot){area.append(el('p','불러온 자료가 없습니다.'));updatePrompt();return;}
+ const age=(Date.now()-Date.parse(snapshot.collected_at))/3600000;
+ $('status').textContent=(example?'가상 예제 · 실제 뉴스 아님':'수집 기준 '+kst(snapshot.collected_at))+' · 전체 '+snapshot.sample_size+'건 / 최근 48시간 '+snapshot.recent_sample_size+'건';
+ $('warnings').textContent=[...(!example&&(age>6||age< -0.1)?['수집 시간이 오래되었거나 미래 시각입니다. 최신 여부를 확인하세요.']:[]),...snapshot.errors].join('\n');
+ const candidates=snapshot.candidates.filter(x=>x.total>0).map(x=>({...x,duplicate:duplicates(x.keyword)})).filter(x=>!$('exclude').checked||!x.duplicate).map(x=>({...x,priority:Math.max(0,x.score-(x.duplicate?35:0))})).sort((a,b)=>b.priority-a.priority||b.recent-a.recent);
+ for(const r of candidates){
+  const key=norm(r.keyword),ids=new Set(r.articles.map(a=>a.url||norm(a.title)));
+  if(picks.some(p=>{const old=new Set(p.articles.map(a=>a.url||norm(a.title)));const intersection=[...ids].filter(x=>old.has(x)).length;const union=new Set([...ids,...old]).size;const overlap=union?intersection/union:0;return norm(p.keyword)===key||overlap>=.7||((key.includes(norm(p.keyword))||norm(p.keyword).includes(key))&&overlap>=.4)}))continue;
+  picks.push(r);if(picks.length===5)break;
+ }
+ if(!picks.length)area.append(el('p','조건에 맞는 글감이 없습니다. 중복 조건이나 자료 최신성을 확인하세요.'));
+ picks.forEach((r,i)=>{const a=el('article');a.append(el('h3',(i+1)+'위 · '+r.keyword),el('p',r.priority+'점','score'));const p=el('progress');p.max=100;p.value=r.priority;a.append(p,el('p','최근 6시간 '+r.recent+'건 · 48시간 '+r.total+'건 · 출처 도메인 '+r.hosts+'개','muted'));if(r.duplicate)a.append(el('p','기존 글 중복 의심','warning'));const ul=el('ul');r.articles.forEach(src=>{const li=el('li',src.title+' · '+kst(src.date));if(!example&&src.url){const l=el('a',' 원문');l.href=src.url;l.target='_blank';l.rel='noopener noreferrer';li.append(l)}ul.append(li)});a.append(ul);area.append(a);const opt=el('option',r.keyword);opt.value=r.keyword;$('topic').append(opt)});
+ if(picks.some(p=>p.keyword===previous))$('topic').value=previous;
+ updatePrompt();
+}
+function updatePrompt(){
+ const r=picks.find(x=>x.keyword===$('topic').value);const valid=!!r&&!example;$('copy').disabled=!valid;$('save').disabled=!valid;
+ if(!r){$('prompt').textContent='';return;}
+ const sources=example?'가상 예제이므로 실제 출처 없음. 실제 자료로 다시 조사해야 함.':r.articles.map(a=>'- '+a.title+' | '+kst(a.date)+' | '+a.url).join('\n');
+ $('prompt').textContent=['마켓 인사이트 블로그 원고 작성 요청','주제: '+r.keyword,'수집 기준: '+kst(snapshot.collected_at),'챕터 수: '+$('chapters').value,'수집 자료는 원문 미검증 표본입니다. 최신 공식 자료와 실제 사건일을 교차 확인하세요. 확인되지 않은 수치·검색량은 만들지 마세요.','검색형·홈피드형·통합형 제목, 자연스러운 해요체, 비교표·Q&A·해시태그, 각 챕터별 별도 이미지와 네이비·골드 대표이미지 기획을 포함하세요. 내부 링크는 확인된 내 블로그 글만 사용하세요.','확인 메모: '+($('facts').value.trim()||'없음'),'출처 후보:',sources].join('\n');
+}
+async function refresh(){const ticket=++request;try{$('status').textContent='공개 스냅샷 확인 중';const res=await fetch('./snapshot.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);const body=await res.text();if(body.length>2000000)throw Error('파일 크기 제한');if(ticket===request)load(JSON.parse(body));}catch(e){if(ticket!==request)return;snapshot=null;render();$('status').textContent='게시된 공개 스냅샷을 읽지 못했습니다. GitHub Actions 결과를 직접 불러오거나 예제 체험을 선택하세요.';$('warnings').textContent='';}}
+$('refresh').onclick=refresh;$('demo').onclick=()=>{++request;load({schema:1,collected_at:new Date().toISOString(),sample_size:8,recent_sample_size:8,errors:[],candidates:[{keyword:'예제 국민연금',score:78,recent:3,total:4,hosts:2,articles:[]},{keyword:'예제 환율',score:63,recent:2,total:4,hosts:2,articles:[]}]},true)};
+$('file').onchange=async e=>{const ticket=++request;const f=e.target.files[0];if(!f)return;try{if(f.size>2000000)throw Error('파일 크기 제한 초과');const data=JSON.parse(await f.text());if(ticket===request)load(data)}catch(err){if(ticket===request)$('warnings').textContent='파일 읽기 실패: '+err.message}};
+$('existing').oninput=render;$('exclude').onchange=render;$('topic').onchange=()=>{$('facts').value='';updatePrompt()};$('chapters').onchange=updatePrompt;$('facts').oninput=updatePrompt;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').textContent);$('copystatus').textContent='복사했습니다.'}catch{$('copystatus').textContent='자동 복사 불가: 아래 기획문을 직접 선택해 복사하세요.'}};
+$('save').onclick=()=>{const u=URL.createObjectURL(new Blob([$ ('prompt').textContent],{type:'text/plain;charset=utf-8'}));const a=el('a');a.href=u;a.download='market_insight_brief.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+refresh();
+</script></main></body></html>

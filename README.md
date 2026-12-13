@@ -1,4 +1,4 @@
-# MARKET INSIGHT — 키워드 레이더 V1.1
+# MARKET INSIGHT — 키워드 레이더 V1.2
 
 ## 웹 배포
 1. https://share.streamlit.io 에서 GitHub 계정으로 로그인합니다.
@@ -20,11 +20,11 @@ NAVER_CLIENT_SECRET = "실제 Client Secret"
 ```sh
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
-python -m unittest -v test_engine.py
+python -m unittest discover -v
 ```
 
 ## 한계
-기획 점수는 실제 검색량이나 통합검색 순위가 아닙니다. 데이터랩은 상대 지수입니다. 기존 발행 제목을 직접 입력해야 중복 의심을 확인할 수 있습니다. 크리에이터 어드바이저 로그인 통계, 자동 발행 및 시간별 자동 수집은 지원하지 않습니다. 예제 뉴스는 가상입니다. 실제 API는 인증키가 없어 실연동 미검증 상태입니다.
+기획 점수는 실제 검색량이나 통합검색 순위가 아닙니다. 데이터랩은 상대 지수입니다. 직접 입력한 제목 및 공개 블로그 RSS에 포함된 최근 글 제목으로 중복 의심을 확인합니다. 전체 과거 글이나 본문은 검사하지 않습니다. 크리에이터 어드바이저 로그인 통계, 자동 발행 및 시간별 자동 수집은 지원하지 않습니다. 예제 뉴스는 가상입니다. 실제 API는 인증키가 없어 실연동 미검증 상태입니다.
 공식 문서:
 - https://api.ncloud-docs.com/docs/naver-api-hub-search-news
 - https://api.ncloud-docs.com/docs/naver-api-hub-search-blog
@@ -35,3 +35,11 @@ python -m unittest -v test_engine.py
 - https://www.bok.or.kr/static/view/popup/rss_popup.html
 - https://www.federalreserve.gov/feeds/feeds.htm
 - https://www.bls.gov/feed/
+
+## V1.2 추가 기능
+- ECB 주요 발표 및 통계, 미국 BEA GDP·소비 RSS 추가. 공식 주소 확인, 실제 서버 수집 미검증.
+- 네이버 블로그 공개 RSS의 최근 글 제목 및 자기 블로그 링크를 확인하여 중복 후보를 표시합니다. RSS 실패 시 수동 입력을 사용하세요.
+- 금리·물가·고용·GDP 등 영문 경제 발표를 한국어 주제에 연결합니다.
+- 검색형·홈피드형·통합형 제목 템플릿 및 후보 순위 CSV 다운로드.
+- 출처: https://www.ecb.europa.eu/home/html/rss.en.html / https://www.bea.gov/resources/for-developers / https://developers.naver.com/notice/article/27228
+- 새 회귀 테스트를 추가했으나 실행 및 Streamlit 배포 검증은 아직 수행하지 않았습니다.

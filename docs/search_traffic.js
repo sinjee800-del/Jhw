@@ -48,7 +48,7 @@
   if(!s.terms.length)area.append(make('p','입력 기록 없음'));
   for(const r of s.terms.slice(0,20)){const card=make('article');card.append(make('h3',r.keyword),make('p','기록 유입 '+r.count.toLocaleString('ko-KR')+'건 · '+r.days+'일 관측'));const b=make('button','관련 글감 검색');b.type='button';b.onclick=()=>root.marketSourceSearch?.setKeyword(r.keyword);card.append(b);area.append(card);}
  }
- root.marketSearchTraffic={reportRows:()=>rows.map(r=>({...r})),related:topic=>related(rows,topic)};
+ root.marketSearchTraffic={backupAdapter:{key:KEY,read:()=>({schema:1,rows}),validate:d=>({schema:1,rows:clean(d)}),ready:()=>storageOK},reportRows:()=>rows.map(r=>({...r})),related:topic=>related(rows,topic)};
  $('trafficdate').value=day(Date.now()-DAY);
  $('trafficform').onsubmit=e=>{e.preventDefault();try{const d=$('trafficdate').value;if(d>=day(Date.now()))throw Error('어제 이전 완료 날짜만 입력하세요.');const incoming=parse(d,$('trafficinput').value);if(rows.some(r=>r.date===d)&&!confirm('해당 날짜의 전체 검색어 기록을 교체할까요?'))return;const next=clean({schema:1,rows:[...rows.filter(r=>r.date!==d),...incoming]});msg('날짜별 기록 저장 완료');persist(next);}catch(e){msg(e.message);}};
  $('trafficload').onclick=()=>{const d=$('trafficdate').value;$('trafficinput').value=rows.filter(r=>r.date===d).map(r=>r.keyword+' | '+r.count).join('\n');msg('선택 날짜 기록 불러오기');};

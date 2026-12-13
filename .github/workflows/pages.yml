@@ -1,0 +1,55 @@
+name: Publish Market Insight Lite
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Market Insight checks and public snapshot"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: market-insight-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download public data from collector
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: public-rss-snapshot
+          path: docs
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Collect public data for manual deployment
+        if: github.event_name == 'workflow_dispatch'
+        run: python snapshot.py --output docs/snapshot.json
+      - name: Validate public snapshot
+        run: python -c "import json; d=json.load(open('docs/snapshot.json')); assert d['schema']==1 and d['sample_size']>0"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

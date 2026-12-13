@@ -1,7 +1,7 @@
 /* Follow-up candidates from dated public metadata only. */
 'use strict';
 (function(root){
- const official=['bok.or.kr','federalreserve.gov','bls.gov','bea.gov','ecb.europa.eu','moel.go.kr','moef.go.kr','kostat.go.kr','nps.or.kr','mohw.go.kr','law.go.kr','dart.fss.or.kr'];
+ const official=['boj.or.jp','bankofengland.co.uk','bankofcanada.ca','bok.or.kr','federalreserve.gov','bls.gov','bea.gov','ecb.europa.eu','moel.go.kr','moef.go.kr','kostat.go.kr','nps.or.kr','mohw.go.kr','law.go.kr','dart.fss.or.kr'];
  const norm=s=>String(s||'').toLowerCase().replace(/[^가-힣a-z0-9]/g,'');
  function officialUrl(s){try{const u=new URL(s);if(u.protocol!=='https:'||u.username||u.password||!official.some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))return '';u.hash='';return u.href;}catch{return '';}}
  function dated(s){return typeof s==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(s)?Date.parse(s):NaN;}

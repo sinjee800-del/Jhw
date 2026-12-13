@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {SERIES,plan,brief}=require('./docs/content_series.js');
+assert.equal(SERIES.length,8);
+const p=plan('퇴직금',6,[{title:'퇴직금 계산',url:'https://blog.naver.com/jhw93_/123'},{title:'퇴직금 신청',url:'https://blog.naver.com/other/123'},{title:'퇴직금 계산',url:'https://blog.naver.com/jhw93_/123'},{title:'금리',url:'https://blog.naver.com/jhw93_/456'}],[{title:'퇴직금 조건',status:'보관'}]);
+assert.equal(p.subtopics.length,4);
+assert.equal(p.related.length,1);
+assert.equal(p.stored.length,1);
+assert.ok(brief(p).includes('광고 클릭을 유도하지'));
+assert.ok(!brief(p).includes('/other/'));
+assert.throws(()=>plan('',0));
+assert.throws(()=>plan('퇴직금',99));
+console.log('Content series tests passed');

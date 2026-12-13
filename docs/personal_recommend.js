@@ -49,8 +49,16 @@
    const bonus=input.personal!==false&&perf.ready&&g&&g.median>perf.baseline?10:0;
    const scheduled=calendarMatch(r.keyword,events,now);
    const calendarBonus=scheduled?5:0;
+   const start=new Date(now-30*DAY+9*HOUR).toISOString().slice(0,10),end=new Date(now-DAY+9*HOUR).toISOString().slice(0,10);
+   const terms=new Map();
+   if(input.personal!==false)for(const a of (input.traffic||[])){
+    if(!a||a.date<start||a.date>end||!norm(a.keyword).includes(norm(r.keyword))||!Number.isSafeInteger(a.count)||a.count<1)continue;
+    const k=norm(a.keyword);if(!terms.has(k))terms.set(k,{keyword:a.keyword,count:0,dates:new Set()});const q=terms.get(k);q.count+=a.count;q.dates.add(a.date);
+   }
+   const observed=[...terms.values()].map(x=>({keyword:x.keyword,count:x.count,days:x.dates.size})).filter(x=>x.days>=2&&x.count>=10).sort((a,b)=>b.count-a.count)[0];
+   const trafficBonus=observed?5:0;
    const saved=existing.some(p=>matches(r.keyword,p.title));
-   rows.push({keyword:r.keyword,base,category:cat,performanceBonus:bonus,performance:bonus?g:null,calendarBonus,scheduled,saved,priority:Math.min(100,base+bonus+calendarBonus),articles:(r.articles||[]).slice(0,3)});
+   rows.push({keyword:r.keyword,base,category:cat,performanceBonus:bonus,performance:bonus?g:null,calendarBonus,scheduled,saved,trafficBonus,trafficEvidence:observed||null,priority:Math.min(100,base+bonus+calendarBonus+trafficBonus),articles:(r.articles||[]).slice(0,3)});
   }
   rows.sort((a,b)=>Number(a.saved)-Number(b.saved)||b.priority-a.priority||b.base-a.base||a.keyword.localeCompare(b.keyword,'ko'));
   const output=[],used=new Set();
@@ -75,8 +83,9 @@
   area.append(make('p',$('personaluse').checked?(out.performanceReady?'개인 성과 표본 '+out.performanceN+'개 · 조건 충족 분야만 가점':'개인 성과 표본 '+out.performanceN+'개 · 비교 표본 부족으로 가점 보류'):'개인 성과 가점 사용 안 함'));
   if(!out.rows.length){area.append(make('p','중복 제외 후 추천할 후보가 없습니다.'));return;}
   for(const r of out.rows){
-   const c=make('article');c.append(make('h3',r.keyword),make('p','기획 우선순위 '+r.priority+'점 · 기본 '+r.base+'점 + 성과 '+r.performanceBonus+'점 + 일정 '+r.calendarBonus+'점 (최대 100점)'));
+   const c=make('article');c.append(make('h3',r.keyword),make('p','기획 우선순위 '+r.priority+'점 · 기본 '+r.base+'점 + 성과 '+r.performanceBonus+'점 + 일정 '+r.calendarBonus+'점 + 검색 유입 '+r.trafficBonus+'점 (최대 100점)'));
    if(r.performance)c.append(make('p',r.category+'의 최근 90일 기록 '+r.performance.n+'개 · 첫 24시간 중앙값 '+r.performance.median+'회. 비교 실험 근거이며 조회수 예측이 아닙니다.'));
+   if(r.trafficEvidence)c.append(make('p','관련 과거 유입 검색어: '+r.trafficEvidence.keyword+' · '+r.trafficEvidence.count+'건 / '+r.trafficEvidence.days+'일 관측. 전체 검색량 아님.'));
    if(r.scheduled)c.append(make('p','관련 BLS 발표 예정: '+r.scheduled.title+' · '+new Date(r.scheduled.start).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' (KST). 원문 재확인 필요.'));
    if(r.saved)c.append(make('p','이미 보관한 글감과 제목이 비슷합니다. 새 글감보다 후순위로 표시합니다.'));
    const b=make('button','글감 보관하기');b.type='button';b.onclick=()=>root.marketPlanner?.addTopic(r.keyword,r.articles.find(a=>a.url)?.url||'');c.append(b);
@@ -84,6 +93,6 @@
   }
  }
  $('personaluse').onchange=render;
- for(const e of ['radarchange','plannerchange','performancechange'])document.addEventListener(e,render);
+ for(const e of ['radarchange','plannerchange','performancechange','trafficchange'])document.addEventListener(e,render);
  render();
 })(typeof window!=='undefined'?window:globalThis);

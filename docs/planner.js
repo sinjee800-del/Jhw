@@ -67,7 +67,7 @@ function render(){
  }
  $('plannerbackup').disabled=!items.length;
 }
-window.marketPlanner={backupAdapter:{key:KEY,read:()=>({schema:1,items}),validate:d=>({schema:1,items:cleanList(d)}),ready:()=>storageOK},reportRows:()=>items.map(({title,type,status,planned,published})=>({title,type,status,planned,published})),dashboard:()=>({count:items.length,week:weekly(items),today:items.filter(r=>r.planned===day(Date.now())&&r.status!=='발행 완료').map(r=>({title:r.title,status:r.status}))}),publishedTitles:()=>items.filter(r=>r.status==='발행 완료').map(r=>r.title),
+window.marketPlanner={openItem:id=>{const p=items.find(r=>r.id===id);if(!p)return;if($('plannertitle').value.trim()&&!confirm('현재 입력 중인 글감 내용을 교체할까요?'))return;edit(p);},backupAdapter:{key:KEY,read:()=>({schema:1,items}),validate:d=>({schema:1,items:cleanList(d)}),ready:()=>storageOK},reportRows:()=>items.map(({title,type,status,planned,published})=>({title,type,status,planned,published})),dashboard:()=>({count:items.length,week:weekly(items),today:items.filter(r=>r.planned===day(Date.now())&&r.status!=='발행 완료').map(r=>({title:r.title,status:r.status}))}),publishedTitles:()=>items.filter(r=>r.status==='발행 완료').map(r=>r.title),
  addTopic:(title,source='',planned='')=>{reset();if(dateOK(planned))$('plannerdate').value=planned;$('plannertitle').value=String(title).slice(0,200);$('plannersource').value=source||'';$('plannerform').scrollIntoView({block:'start'});msg('글감의 계획일과 유형을 선택하고 저장하세요.');}};
 $('plannerstate').onchange=()=>{$('plannerpublished').disabled=$('plannerstate').value!=='발행 완료';if($('plannerpublished').disabled)$('plannerpublished').value='';};
 $('plannerform').onsubmit=e=>{

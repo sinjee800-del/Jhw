@@ -75,13 +75,42 @@
   const current=ctr(a),previous=ctr(b);
   return {current:a||null,previous:b||null,ctr:current,previousCtr:previous,delta:current!==null&&previous!==null?current-previous:null,impressionChange:a&&b?a.impressions-b.impressions:null,clickChange:a&&b?a.clicks-b.clicks:null};
  }
+ // Compare a selected reporting scope and two exact, non-overlapping seven-day windows.
+ function opportunities(records,posts,scope,end,now=Date.now()){
+  if(!SCOPES.includes(scope)||!dateOK(end)||end>=day(now))throw Error('검색 범위 및 완료된 종료일을 확인하세요.');
+  const current=records.filter(r=>r.kind==='search'&&r.scope===scope&&r.end===end);
+  const rows=[];let unmatched=0,small=0,comparable=0;
+  const titleKey=s=>norm(s).replace(/[^\p{L}\p{N}]/gu,'');
+  for(const r of current){
+   const x=searchCompare(records,r.query,scope,end);
+   if(!x.previous){unmatched++;continue;}
+   comparable++;
+   const prior=x.previous;
+   const strongSample=r.impressions>=100&&prior.impressions>=100;
+   if(!strongSample)small++;
+   const flags=[];
+   if(prior.impressions>=100&&r.impressions<=prior.impressions*0.8)flags.push('노출 감소 점검');
+   if(strongSample&&x.delta<=-2)flags.push('검색 클릭률 감소 점검');
+   if(strongSample&&r.impressions>=prior.impressions*1.2&&r.clicks>prior.clicks)flags.push('관심 확대 조사');
+   if(!flags.length)continue;
+   const key=titleKey(r.query),seen=new Set();
+   const related=(posts||[]).filter(p=>{if(!p||!own(p.url)||seen.has(p.url)||key.length<2||!titleKey(p.title).includes(key))return false;seen.add(p.url);return true;}).slice(0,5).map(p=>({title:String(p.title),url:p.url}));
+   rows.push({query:r.query,scope,end,flags,related,impressions:r.impressions,priorImpressions:prior.impressions,clicks:r.clicks,priorClicks:prior.clicks,ctr:x.ctr,priorCtr:x.previousCtr,clickChange:x.clickChange,ctrDelta:x.delta});
+  }
+  rows.sort((a,b)=>Number(b.clickChange<0)-Number(a.clickChange<0)||Math.abs(b.clickChange)-Math.abs(a.clickChange)||a.query.localeCompare(b.query,'ko'));
+  return {scope,end,previousEnd:shift(end,-7),currentN:current.length,comparable,unmatched,small,total:rows.length,rows:rows.slice(0,20)};
+ }
+ function opportunityBrief(r){
+  const fmt=n=>n===null?'미확인':n.toFixed(2);
+  return ['마켓 인사이트 검색 성과 기반 조사 V4.2','비공개 운영 참고용. 공개 원고에 개인 통계를 넣지 마세요.','검색어: '+r.query+' / 범위: '+r.scope,'최근 '+shift(r.end,-6)+' ~ '+r.end+' / 이전 '+shift(r.end,-13)+' ~ '+shift(r.end,-7)+' (KST, 각 7일)','노출 '+r.priorImpressions+' → '+r.impressions+' / 클릭 '+r.priorClicks+' → '+r.clicks+' / CTR '+fmt(r.priorCtr)+' → '+fmt(r.ctr)+'%','조사 후보: '+r.flags.join(', '),'기존 공개 RSS 제목 일치 후보 (전체 검사 아님):',...r.related.map(p=>p.title+' | '+p.url),'실제 검색 결과, 검색 의도, 경쟁 본문, 최신 공식 원문과 내 기존 글을 확인하세요. 감소는 순위·제목 문제의 증거가 아니며 증가는 전체 검색량 증가의 증거가 아닙니다. 동일 질문이면 기존 글의 실질적 개선을 우선 검토하고, 별개 질문과 검증된 근거가 있을 때만 신규 글을 추천하세요.'].join('\n');
+ }
  function overview(records,posts,planner,performance,now=Date.now()){
   const due=refreshCandidates(posts,records,now).length;
   const open=planner.filter(p=>p.status!=='발행 완료').length;
   const pending=performance.filter(p=>[7,30,90].some(d=>Date.parse(p.published+':00+09:00')+d*DAY<=now&&!p.milestones?.[d])).length;
   return {due,open,pending,search:records.filter(r=>r.kind==='search').length};
  }
- if(typeof module==='object'&&module.exports){module.exports={valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview};return;}
+ if(typeof module==='object'&&module.exports){module.exports={valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview,opportunities,opportunityBrief};return;}
  const $=id=>document.getElementById(id);if(!$('prorefreshform'))return;
  let data={schema:1,items:[]},storageOK=true;
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
@@ -116,7 +145,7 @@
    const b=make('button','불러오기');b.type='button';b.onclick=()=>{if(r.kind==='refresh'){if($('protitle').value.trim()&&!confirm('현재 검토 입력을 교체할까요?'))return;choose(r);}else{if($('proquery').value.trim()&&!confirm('현재 검색 통계 입력을 교체할까요?'))return;$('proquery').value=r.query;$('proscope').value=r.scope;$('proend').value=r.end;$('proimpressions').value=r.impressions;$('proclicks').value=r.clicks;showSearch();}};
    const del=make('button','삭제');del.type='button';del.className='secondary';del.onclick=()=>{if(confirm('선택 기록을 삭제할까요?'))persist({schema:1,items:data.items.filter(x=>id(x)!==id(r))});};c.append(b,del);records.append(c);
   }
-  showSearch();
+  showSearch();showOpportunities();
  }
  function refreshInput(){return valid({kind:'refresh',title:$('protitle').value,url:$('prourl').value.trim(),checked:$('prochecked').value,reason:$('proreason').value,state:$('prostate').value,note:$('pronote').value});}
  $('prorefreshform').onsubmit=e=>{e.preventDefault();try{upsert(refreshInput());}catch(err){msg(err.message);}};
@@ -134,6 +163,26 @@
  }
  $('prosearchform').onsubmit=e=>{e.preventDefault();try{upsert(valid({kind:'search',query:$('proquery').value,scope:$('proscope').value,end:$('proend').value,impressions:$('proimpressions').value,clicks:$('proclicks').value}));}catch(err){msg(err.message);}};
  for(const x of ['proquery','proscope','proend'])$(x).addEventListener('input',showSearch);
+ function showOpportunities(){
+  const area=$('proopportunities');if(!area)return;area.replaceChildren();$('proopportunityprompt').textContent='';
+  try{
+   const r=opportunities(data.items,posts(),$('prooppscope').value,$('prooppend').value);
+   area.append(make('p','선택 7일 검색어 '+r.currentN+'개 · 이전 연속 7일 기록 있음 '+r.comparable+'개 · 비교 누락 '+r.unmatched+'개 · 양쪽 100회 미만 포함 '+r.small+'개'));
+   area.append(make('p','조사 후보 '+r.total+'개 (최대 20개 표시)'));
+   for(const x of r.rows){
+    const c=make('article');c.append(make('h3',x.query),make('p',x.flags.join(' · ')),make('p','노출 '+fmt(x.priorImpressions)+' → '+fmt(x.impressions)+' · 클릭 '+fmt(x.priorClicks)+' → '+fmt(x.clicks)+' · CTR '+fmt(x.priorCtr)+' → '+fmt(x.ctr)+'%'));
+    if(x.related.length){for(const p of x.related){const a=make('a',p.title);a.href=p.url;a.target='_blank';a.rel='noopener noreferrer';const l=make('p');l.append(a);c.append(l);}}else c.append(make('p','RSS 제목 일치 후보 없음. 전체 기존 글 확인 필요.'));
+    const b=make('button','관련 검색 조사');b.type='button';b.onclick=()=>root.marketSourceSearch?.setKeyword(x.query);c.append(b);
+    const cp=make('button','비공개 조사 요청문 복사');cp.type='button';cp.className='secondary';cp.onclick=()=>copy(opportunityBrief(x),'proopportunityprompt');c.append(cp);area.append(c);
+   }
+   if(!r.rows.length)area.append(make('p','현재 기준을 충족한 후보 없음. 자료 부족 또는 기준 미충족일 수 있습니다.'));
+  }catch(e){area.append(make('p',e.message));}
+ }
+ if($('prooppend')){
+  $('prooppend').value=day(Date.now()-DAY);
+  for(const x of ['prooppscope','prooppend'])$(x).addEventListener('change',showOpportunities);
+  $('proopplatest').onclick=()=>{const scope=$('prooppscope').value;const dates=data.items.filter(r=>r.kind==='search'&&r.scope===scope).map(r=>r.end).sort();if(dates.length)$('prooppend').value=dates[dates.length-1];showOpportunities();};
+ }
  $('prochecked').value=day(Date.now());$('proend').value=day(Date.now()-DAY);
  for(const e of ['plannerchange','performancechange','radarchange'])document.addEventListener(e,render);
  render();

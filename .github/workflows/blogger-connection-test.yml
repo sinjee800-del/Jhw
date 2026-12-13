@@ -6,6 +6,10 @@ on:
         description: 'Create one unpublished test draft'
         type: boolean
         default: false
+      publish_test:
+        description: 'Publish one PUBLIC test post (visible to everyone)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -19,6 +23,7 @@ jobs:
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           CREATE_DRAFT: ${{ inputs.create_draft }}
+          PUBLISH_TEST: ${{ inputs.publish_test }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.parse, urllib.request, urllib.error, sys
@@ -87,8 +92,16 @@ jobs:
           if not blog_id.isdigit():
               sys.exit('Unexpected blog ID')
           print('Blogger connection succeeded.')
-          if os.environ.get('CREATE_DRAFT','').lower() == 'true':
+          draft = os.environ.get('CREATE_DRAFT','').lower() == 'true'
+          publish = os.environ.get('PUBLISH_TEST','').lower() == 'true'
+          if draft and publish:
+              sys.exit('Select only one posting mode.')
+          if draft:
               payload = json.dumps({'title':'JHW LOG connection test', 'content':'<p>Unpublished connection test. Safe to delete.</p>'}).encode()
               result = request('Draft insert', base + '/blogs/' + blog_id + '/posts?isDraft=true', payload, {**headers, 'Content-Type':'application/json'})
               print('Unpublished test draft created.')
+          if publish:
+              payload = json.dumps({'title':'JHW LOG 자동 발행 연결 테스트', 'content':'<p>블로그 자동 발행 기능을 확인하기 위한 테스트 게시물입니다.</p>'}).encode()
+              result = request('Public insert', base + '/blogs/' + blog_id + '/posts?isDraft=false', payload, {**headers, 'Content-Type':'application/json'})
+              print('Public test post created.')
           PY

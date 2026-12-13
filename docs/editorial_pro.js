@@ -85,14 +85,14 @@
  const $=id=>document.getElementById(id);if(!$('prorefreshform'))return;
  let data={schema:1,items:[]},storageOK=true;
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
- const msg=t=>{$('prostatus').textContent=t;};
+ const msg=t=>{for(const x of ['prostatus','prorefreshstatus'])if($(x))$(x).textContent=t;};
  try{const raw=localStorage.getItem(KEY);if(raw)data=clean(JSON.parse(raw));}catch{storageOK=false;msg('운영 기록 읽기 실패: 임시 모드. 백업 후 저장소를 확인하세요.');}
  const fmt=n=>n===null?'미확인':n.toLocaleString('ko-KR',{maximumFractionDigits:2});
  const posts=()=>root.marketSeriesPosts?.()||[];
  const planner=()=>root.marketPlanner?.reportRows?.()||[];
  const performance=()=>root.marketPerformance?.backupAdapter?.read()?.posts||[];
  let refreshText='',compText='';
- function copy(t,area){if(!t)return;$(area).textContent=t;navigator.clipboard?.writeText(t).catch(()=>{});}
+ async function copy(t,area){if(!t)return;$(area).textContent=t;try{await navigator.clipboard.writeText(t);msg('요청문 복사 완료');}catch{msg('요청문을 직접 복사하세요.');}}
  function persist(next){const v=clean(next);if(storageOK){try{localStorage.setItem(KEY,JSON.stringify(v));}catch{storageOK=false;}}data=v;render();document.dispatchEvent(new Event('editorialprochange'));msg(storageOK?'운영 기록 저장 완료':'저장 실패 또는 임시 모드: 통합 백업을 저장하세요.');}
  function upsert(r){const old=data.items.find(x=>id(x)===id(r));if(old&&!confirm('같은 기록을 수정할까요?'))return;persist({schema:1,items:[...data.items.filter(x=>id(x)!==id(r)),r]});}
  root.marketEditorialPro={backupAdapter:{key:KEY,read:()=>data,validate:clean,ready:()=>storageOK}};
@@ -123,14 +123,14 @@
  $('prorefreshbrief').onclick=()=>{try{refreshText=refreshBrief(refreshInput());$('prorefreshprompt').textContent=refreshText;$('prorefreshcopy').disabled=false;}catch(err){msg(err.message);}};
  for(const x of ['protitle','prourl','prochecked','proreason','prostate','pronote'])$(x).addEventListener('input',()=>{refreshText='';$('prorefreshprompt').textContent='';$('prorefreshcopy').disabled=true;});
  $('prorefreshcopy').onclick=()=>copy(refreshText,'prorefreshprompt');
- $('procompform').onsubmit=e=>{e.preventDefault();try{
+ $('procompform').onsubmit=e=>{e.preventDefault();compText='';$('procompcopy').disabled=true;$('procompprompt').textContent='';try{
   const r=competition($('proquestion').value,$('procomptext').value);compText=competitionBrief(r);$('procompresult').textContent='본문 표본 '+r.rows.length+'개 · '+Object.entries(r.counts).map(([k,v])=>k+' '+v+'개').join(' / ')+' · '+(r.gap?'표본 내 답변 보완 후보':'보완 판단 보류 또는 충분한 답변 존재');$('procompprompt').textContent=compText;$('procompcopy').disabled=false;
  }catch(err){$('procompresult').textContent=err.message;}};
  for(const x of ['proquestion','procomptext'])$(x).addEventListener('input',()=>{compText='';$('procompresult').textContent='';$('procompprompt').textContent='';$('procompcopy').disabled=true;});
  $('procompcopy').onclick=()=>copy(compText,'procompprompt');
  function showSearch(){const area=$('prosearchresults');area.replaceChildren();if(!dateOK($('proend').value)||!$('proquery').value.trim())return;const r=searchCompare(data.items,$('proquery').value,$('proscope').value,$('proend').value);
   for(const [label,x,ctr] of [['이전 7일',r.previous,r.previousCtr],['선택 7일',r.current,r.ctr]])area.append(make('p',label+': '+(x?shift(x.end,-6)+'~'+x.end+' · 노출 '+fmt(x.impressions)+' · 클릭 '+fmt(x.clicks)+' · CTR '+fmt(ctr)+(ctr===null?'':'%'):'동일 조건 기록 없음')));
-  area.append(make('p',r.delta===null?'CTR 비교 보류':'CTR 변화 '+fmt(r.delta)+'%p · 노출 변화 '+fmt(r.impressionChange)+' · 클릭 변화 '+fmt(r.clickChange)));
+  area.append(make('p',r.delta===null?'CTR 비교 보류':'CTR 변화 '+fmt(r.delta)+'%p'));if(r.impressionChange!==null)area.append(make('p','노출 변화 '+fmt(r.impressionChange)+' · 클릭 변화 '+fmt(r.clickChange)));
  }
  $('prosearchform').onsubmit=e=>{e.preventDefault();try{upsert(valid({kind:'search',query:$('proquery').value,scope:$('proscope').value,end:$('proend').value,impressions:$('proimpressions').value,clicks:$('proclicks').value}));}catch(err){msg(err.message);}};
  for(const x of ['proquery','proscope','proend'])$(x).addEventListener('input',showSearch);

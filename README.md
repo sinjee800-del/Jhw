@@ -1,4 +1,4 @@
-# MARKET INSIGHT — 키워드 레이더 V2.0
+# MARKET INSIGHT — 키워드 레이더 V2.1
 
 ## 웹 배포
 1. https://share.streamlit.io 에서 GitHub 계정으로 로그인합니다.
@@ -83,3 +83,10 @@ python -m unittest discover -v
 - 기본 화면에서 오늘의 이슈 새로 수집 → 기존 글 중복 후보 제외 → 추천 TOP 5 → 출처 후보 점검 → 원고 작업지 저장을 한 화면으로 연결합니다. 동일 기사 증거가 겹치는 추천 후보는 줄입니다.
 - 기존 상세 분석은 사이드바에서 선택할 수 있습니다. 상세 모드에서 입력한 유입 검색어 분석 결과를 같은 세션의 통합 작업실에 반영할 수 있습니다.
 - 공식 RSS 또는 예제 모드는 API 키 없이 선택할 수 있습니다. 예제 기사 링크는 통합 작업지에서 제외하며 모든 작업지는 원문 검증과 별도 원고 작성이 필요한 초안입니다. 이미지와 완성 원고 자동 생성, 자동 발행, 비공개 통계 직접 수집은 지원하지 않습니다.
+
+## V2.1 Streamlit 없이 간편 웹페이지 사용
+- 모바일 정적 페이지 `docs/index.html`은 공개 경제 RSS 스냅샷 조회, JSON 직접 불러오기, 기존 제목 중복 후보 제외, 추천 5개, 출처 링크 및 ChatGPT 작성 요청문 복사/저장을 지원합니다. 사용자 입력은 브라우저 메모리에서만 처리합니다.
+- 최초 1회 저장소 Settings → Pages (https://github.com/sinjee800-del/Jhw/settings/pages) → Build and deployment → Source → GitHub Actions 를 선택합니다. 이 설정은 현재 연결 도구에서 변경할 수 없습니다.
+- Actions → Publish Market Insight Lite → Run workflow (main)를 실행합니다. 이후 기존 시간별 공개 RSS 수집 작업이 성공하면 배포 워크플로가 해당 스냅샷을 받아 갱신하도록 구성했습니다. 데이터가 모두 실패하면 새 배포를 하지 않습니다.
+- 예상 프로젝트 페이지 주소: https://sinjee800-del.github.io/Jhw/ (Pages 활성화 및 실제 배포 성공 후 사용 가능). 현재 접속 성공 여부 미확인.
+- 네이버 API·Streamlit 없이 사용 가능하지만 최신 자료는 성공한 예약 실행에 의존합니다. 비공개 통계 자동 수집·전체 네이버 검색량·원고/이미지 자동 생성은 제공하지 않습니다.

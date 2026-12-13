@@ -24,7 +24,7 @@ with st.sidebar:
     st.header('연동 설정')
     kid=secret('NAVER_CLIENT_ID'); sk=secret('NAVER_CLIENT_SECRET')
     live=bool(kid and sk)
-    mode=st.radio('데이터 모드',['실제 네이버 API','공공기관 RSS','예제 데이터'],index=0 if live else 1)
+    mode=st.radio('데이터 모드',['실제 네이버 API','공공기관 RSS','예제 데이터'],index=0 if live else 1,key='data_mode')
     st.info('실제 API 키 설정됨' if live else 'API 키 미설정: README의 NAVER API HUB 연결 안내 참고')
     sources=st.multiselect('공공기관 RSS 출처',list(FEEDS),default=list(FEEDS))
     st.caption('키는 서버 Secrets에만 저장합니다. 이 화면에 입력하지 마세요.')
@@ -73,7 +73,7 @@ if 'radar' in st.session_state:
     if d['mode']=='공공기관 RSS':
         st.caption(f'공공기관 RSS 조회: {asof:%Y-%m-%d %H:%M} KST · 수집 표본 {len(items)}건')
         for source,n in d.get('counts',{}).items(): st.caption(f'{source}: {n}건')
-        with st.expander('공식 발표 목록 (최신순)',expanded=True):
+        with st.expander('공식 발표 목록 (최신순)',expanded=page=='상세 분석 도구'):
             for j,a in enumerate(sorted(items,key=lambda a:a['date'] or asof.replace(year=2000),reverse=True)[:25],1):
                 st.write(a['title']); st.caption((a['date'].strftime('%Y-%m-%d %H:%M KST') if a['date'] else '발표 시각 미제공')+' · '+a['host'])
                 if a['url']: st.link_button(f'공식 원문 {j}',a['url'])

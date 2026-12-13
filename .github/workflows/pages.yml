@@ -54,6 +54,8 @@ jobs:
         run: python blog_snapshot.py
       - name: Collect official BLS economic calendar
         run: python economic_calendar.py
+      - name: Build installable PWA assets
+        run: python build_pwa.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs

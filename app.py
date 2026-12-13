@@ -5,7 +5,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.2')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.3')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -147,4 +147,27 @@ if mode=='실제 네이버 API' and 'blogs' in st.session_state:
         url=safe_url(a.get('link')); 
         if url: st.link_button(f'게시물 {i} 확인',url)
     st.caption('API 유사도 정렬이며 실제 모바일 통합검색 순위와 다를 수 있습니다.')
-st.divider(); st.caption('V1.2 · 자동 발행 없음 · 시간별 자동 수집 없음 · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider()
+st.subheader('⑤ 자동 수집 결과 불러오기')
+st.link_button('GitHub 자동 수집·테스트 기록','https://github.com/sinjee800-del/Jhw/actions')
+st.caption('Actions의 예약 실행 결과에서 public-rss-snapshot 파일을 다운로드하고 압축을 푼 뒤 snapshot.json을 선택하세요. 공개 경제 RSS만 포함됩니다.')
+uploaded=st.file_uploader('공식 RSS 스냅샷 JSON',type=['json'])
+if uploaded is not None:
+    try:
+        if uploaded.size>1000000: raise ValueError('파일이 너무 큽니다.')
+        snap=json.loads(uploaded.getvalue())
+        if not isinstance(snap,dict) or snap.get('schema')!=1 or not isinstance(snap.get('candidates'),list): raise ValueError('지원하지 않는 파일 형식입니다.')
+        st.write('수집 시각: '+str(snap['collected_at']))
+        st.caption(f"전체 표본 {int(snap['sample_size'])}건 · 최근 48시간 표본 {int(snap['recent_sample_size'])}건")
+        for error in snap.get('errors',[])[:20]: st.warning(str(error))
+        if not snap['candidates']: st.info('이 스냅샷에는 최근 키워드 후보가 없습니다.')
+        for j,r in enumerate(snap['candidates'][:20],1):
+            with st.container(border=True):
+                st.write(f"{j}. {r['keyword']} · 기획점수 {int(r['score'])}/100")
+                st.caption(f"6시간 {int(r['recent'])}건 · 48시간 {int(r['total'])}건")
+                for i,a in enumerate(r.get('articles',[])[:3],1):
+                    st.write(str(a['title']))
+                    url=safe_url(a.get('url'))
+                    if url: st.link_button(f'스냅샷 {j}-{i} 원문',url)
+    except (ValueError,TypeError,KeyError,AttributeError) as e: st.error('스냅샷 읽기 실패: 형식과 데이터 값을 확인하세요.')
+st.divider(); st.caption('V1.3 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

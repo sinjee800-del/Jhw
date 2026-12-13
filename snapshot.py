@@ -2,14 +2,14 @@
 import argparse, json
 from pathlib import Path
 from engine import now, DEFAULT, keywords_from, rank
-from public_feeds import FEEDS, fetch_feeds
+from public_feeds import FEEDS, collect_feeds
 
 def collect():
-    items, errors, counts = fetch_feeds(list(FEEDS))
+    items, errors, counts, health = collect_feeds(list(FEEDS))
     t=now()
     recent=[a for a in items if a['date'] and 0 <= (t-a['date']).total_seconds() <= 48*3600]
     rows=rank(recent,keywords_from(recent,DEFAULT,30),[],t)
-    return {'schema':1,'collected_at':t.isoformat(),'sources':counts,'errors':errors,
+    return {'schema':1,'collected_at':t.isoformat(),'sources':counts,'source_health':health,'errors':errors,
             'sample_size':len(items),'recent_sample_size':len(recent),
             'candidates':[{'keyword':r['keyword'],'score':r['score'],'recent':r['recent'],
                            'total':r['total'],'hosts':r['hosts'],

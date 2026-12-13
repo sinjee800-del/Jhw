@@ -1,0 +1,65 @@
+/* Local image checklist and prompts; no image generation or upload. */
+'use strict';
+(function(root){
+ const KEY='market-insight-image-tasks-v1',COUNTS=[4,6,8,10],STATES=['미제작','제작 완료','검수 완료'];
+ const txt=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+ function validate(p){
+  if(!p||!(/^[a-zA-Z0-9_-]{1,80}$/.test(p.id||''))||!txt(p.topic,200)||!COUNTS.includes(p.chapters)||!Array.isArray(p.tasks)||p.tasks.length!==p.chapters+1)throw Error('이미지 프로젝트 형식 오류');
+  return {id:p.id,topic:txt(p.topic,200),chapters:p.chapters,tasks:p.tasks.map((t,i)=>{
+   if(!t||t.index!==i||!STATES.includes(t.status))throw Error('이미지 작업 형식 오류');
+   return {index:i,title:txt(t.title,200),note:txt(t.note,2000),status:t.status};
+  })};
+ }
+ function create(id,topic,chapters,titles=[]){
+  return validate({id,topic,chapters,tasks:Array.from({length:chapters+1},(_,i)=>({index:i,title:i===0?'대표이미지':txt(titles[i-1],200),note:'',status:'미제작'}))});
+ }
+ function clean(d){
+  if(!d||d.schema!==1||!Array.isArray(d.projects)||d.projects.length>100)throw Error('백업 형식 오류');
+  const projects=d.projects.map(validate);if(new Set(projects.map(p=>p.id)).size!==projects.length)throw Error('중복 프로젝트 ID');
+  return projects;
+ }
+ function summary(p){
+  const tasks=validate(p).tasks;
+  return {total:tasks.length,produced:tasks.filter(t=>t.status!=='미제작').length,reviewed:tasks.filter(t=>t.status==='검수 완료').length,missing:tasks.filter(t=>t.status==='미제작').map(t=>t.index),pendingReview:tasks.filter(t=>t.status==='제작 완료').map(t=>t.index)};
+ }
+ function prompt(p,index){
+  const v=validate(p),t=v.tasks[index];if(!t)throw Error('이미지 번호 오류');
+  const heading=index===0?'대표이미지':'챕터 '+index+' — '+(t.title||'실제 원고 소제목 확인 필요');
+  return ['마켓 인사이트 이미지 제작 요청','글 주제: '+v.topic,'제작 대상: '+heading,index===0?'대표이미지 1장. MARKET INSIGHT 브랜드, 다크 네이비·골드·화이트, 모바일에서 읽기 쉬운 짧은 제목.':'챕터 '+index+'의 별도 이미지 1장. 번호와 실제 소제목을 명확히 표기. 다른 챕터와 합친 콜라주 금지. 실제 내용에 맞는 자료형 카드·비교표·도표를 우선.', '확인한 자료 및 메모 (검증 필요): '+(t.note||'입력 없음 — 실제 원고 및 공식 원문을 먼저 확인'), '수치·기준일·단위·출처는 검증된 자료만 사용하고 공식 자료 캡처나 출처를 위조하지 마세요. 확인할 수 없는 숫자는 넣지 마세요. 한 장씩 제작하고 한글 오탈자와 챕터 번호를 검수하세요.'].join('\n');
+ }
+ if(typeof module==='object'&&module.exports){module.exports={create,validate,clean,summary,prompt};return;}
+ const $=id=>document.getElementById(id);if(!$('imageform'))return;
+ const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
+ let projects=[],active='',storageOK=true;
+ const msg=t=>{$('imagestatus').textContent=t;};
+ try{const raw=localStorage.getItem(KEY);if(raw)projects=clean(JSON.parse(raw));}catch{storageOK=false;msg('기록 읽기 실패. 임시 모드로 실행하며 기존 저장소는 덮어쓰지 않습니다.');}
+ function persist(next){if(storageOK){try{localStorage.setItem(KEY,JSON.stringify({schema:1,projects:next}));}catch{storageOK=false;msg('저장 실패: 현재 화면의 기록을 백업하세요.');}}projects=next;render();}
+ function change(p,index,patch){persist(projects.map(x=>x.id===p.id?validate({...x,tasks:x.tasks.map(t=>t.index===index?{...t,...patch}:t)}):x));}
+ async function copy(s){try{await navigator.clipboard.writeText(s);msg('제작 요청문 복사 완료');}catch{ $('imageprompt').textContent=s;msg('자동 복사 실패. 아래 요청문을 직접 복사하세요.');}}
+ function render(){
+  const select=$('imageproject'),area=$('imagelist');select.replaceChildren();area.replaceChildren();$('imageprompt').textContent='';
+  if(!projects.some(p=>p.id===active))active=projects[0]?.id||'';
+  for(const p of projects){const o=make('option',p.topic);o.value=p.id;select.append(o);}select.value=active;
+  const p=projects.find(x=>x.id===active);
+  $('imagemissing').disabled=!p||!summary(p).missing.length;$('imagedelete').disabled=!p;
+  if(!p){$('imageprogress').textContent='등록된 이미지 프로젝트 없음';return;}
+  const s=summary(p);$('imageprogress').textContent='제작 '+s.produced+'/'+s.total+' · 검수 '+s.reviewed+'/'+s.total+' · 미제작 '+s.missing.length+'장';
+  for(const t of p.tasks){
+   const card=make('article');card.append(make('h3',t.index===0?'대표이미지':'챕터 '+t.index));
+   const title=make('input');title.type='text';title.maxLength=200;title.value=t.title;title.placeholder='실제 챕터 제목';title.setAttribute('aria-label','챕터 제목');
+   const note=make('textarea');note.rows=3;note.maxLength=2000;note.value=t.note;note.placeholder='검증된 내용, 출처, 기준일, 이미지 구성 메모';note.setAttribute('aria-label','자료 및 이미지 메모');
+   const state=make('select');state.setAttribute('aria-label','제작 상태');for(const k of STATES){const o=make('option',k);o.value=k;state.append(o);}state.value=t.status;
+   const save=make('button','작업 내용 저장');save.type='button';save.onclick=()=>{msg('작업 기록 반영');change(p,t.index,{title:title.value,note:note.value,status:state.value});};
+   const b=make('button','이 이미지 요청문 복사');b.type='button';b.className='secondary';b.onclick=()=>{const draft=validate({...p,tasks:p.tasks.map(x=>x.index===t.index?{...x,title:title.value,note:note.value,status:state.value}:x)});copy(prompt(draft,t.index));};
+   card.append(title,note,state,save,b);area.append(card);
+  }
+ }
+ root.marketImageTasks={setTopic:(topic,chapters)=>{$('imagetopic').value=String(topic).slice(0,200);if(COUNTS.includes(chapters))$('imagecount').value=String(chapters);$('imageform').scrollIntoView({block:'start'});}};
+ $('imageform').onsubmit=e=>{e.preventDefault();try{if(projects.length>=100)throw Error('최대 100개 프로젝트');const id=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);const p=create(id,$('imagetopic').value,Number($('imagecount').value),$('imageheadings').value.split(/\r?\n/));active=p.id;msg('프로젝트 등록 완료');persist([p,...projects]);$('imageform').reset();}catch(err){msg(err.message);}};
+ $('imageproject').onchange=()=>{active=$('imageproject').value;render();};
+ $('imagemissing').onclick=()=>{const p=projects.find(x=>x.id===active);if(p)copy(summary(p).missing.map(i=>prompt(p,i)).join('\n\n---\n\n'));};
+ $('imagedelete').onclick=()=>{if(active&&confirm('선택 이미지 프로젝트를 삭제할까요?'))persist(projects.filter(p=>p.id!==active));};
+ $('imagebackup').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({schema:1,projects},null,2)],{type:'application/json'}));const a=make('a');a.href=u;a.download='market_insight_image_tasks.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+ $('imagerestore').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>10000000)throw Error('백업 파일 크기 제한');const incoming=clean(JSON.parse(await f.text()));if(confirm('기존 이미지 프로젝트를 백업 내용으로 교체할까요?')){active='';msg('복원 완료');persist(incoming);}}catch(err){msg(err.message);}finally{e.target.value='';}};
+ render();
+})(typeof window!=='undefined'?window:globalThis);

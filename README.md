@@ -181,3 +181,8 @@ python -m unittest discover -v
 - 일본은행 주요 발표·통계(https://www.boj.or.jp/en/tips.htm), 영란은행 뉴스·통계(https://www.bankofengland.co.uk/rss), 캐나다 중앙은행 보도자료(https://www.bankofcanada.ca/rss-feeds/) 공식 안내 페이지에서 제공한 5개 RSS 주소를 추가하여 총 14개 피드를 설정했습니다. 실제 응답과 정상 파싱 여부는 수집 실행 결과로 확인해야 합니다.
 - 해외 공식기관 도메인 후보 분류와 영어 금리·환율 표현을 확장합니다. 스냅샷의 출처별 수집 건수와 실패 메시지를 모바일 화면에 표시합니다. 수집 건수는 중복 제거 전 표본이며 최신 기사 수가 아닙니다.
 - IMF·세계은행·BIS는 공식 뉴스 바로가기만 추가했습니다. 본문 자동 수집이나 계정 연동은 하지 않습니다.
+
+## V4.2 뉴스·SNS·금융 앱 검색 허브
+- 국내 키워드와 선택 해외 검색어, 미국·일본·영국 지역 설정으로 네이버 뉴스/블로그, Google 뉴스 한국/해외, Google Trends 한국/해외, Yahoo Finance, YouTube, Reddit, X의 10개 검색 링크를 생성합니다. 추천 글감에서 바로 검색하거나 직접 입력 글감 기획으로 전달할 수 있습니다.
+- Google 뉴스, YouTube, Reddit, Threads, TradingView, CoinMarketCap 공개 웹 바로가기를 추가합니다. 로그인·앱 실행 여부와 검색 주소 지원은 각 서비스 및 기기 환경에 따릅니다.
+- 검색 링크는 브라우저에서 생성되며 사용자가 누른 서비스에만 검색어를 전달합니다. 자동 번역, API 계정 연결, 검색 결과 자동 수집, 실제 검색량 비교는 제공하지 않습니다. `node test_source_search.js`로 주소 생성·지역·인코딩 규칙을 검증합니다.

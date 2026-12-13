@@ -70,6 +70,8 @@ jobs:
           node test_evergreen.js
           node --check docs/content_series.js
           node test_content_series.js
+          node --check docs/editorial_pro.js
+          node test_editorial_pro.js
           node --check docs/pwa.js
           python build_pwa.py
           node --check docs/sw.js

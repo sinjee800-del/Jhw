@@ -1,4 +1,6 @@
 import os, json
+from competition import analyze_titles, gap_prompt
+from engine import clean
 from recommend import recommendations, brief
 from blog_stats import parse_daily, parse_keywords, summarize, planning_prompt
 from editorial import own_blog, near_posts, titles, export_rank
@@ -7,7 +9,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.5')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.6')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -254,4 +256,35 @@ else:
                 st.code(brief(row),language=None)
                 st.download_button('글 기획문 저장',brief(row),file_name=f'brief_{i}.txt',key=f'brief_{i}')
     st.caption('같은 키워드에 새 사건이 있어도 중복으로 표시될 수 있습니다. 기존 게시물 내용과 최신 사실을 확인한 후 발행하세요.')
-st.divider(); st.caption('V1.5 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider()
+st.subheader('⑧ 경쟁 글 제목 비교')
+st.caption('제목에 표현된 관점만 확인합니다. 본문을 분석하거나 실제 검색 순위·경쟁 난이도를 계산하지 않습니다.')
+comp_mode=st.radio('제목 표본 출처',['직접 입력','④ 네이버 API 검색 결과'],horizontal=True,key='comp_mode')
+if comp_mode=='직접 입력':
+    comp_query=st.text_input('분석 주제',key='comp_query')
+    comp_text=st.text_area('비교할 제목을 한 줄에 하나씩 입력 (최대 100개)',key='comp_text')
+    comp_titles=lines(comp_text)
+else:
+    if 'blogs' in st.session_state:
+        comp_query, comp_result=st.session_state['blogs']
+        comp_titles=[clean(a.get('title')) for a in comp_result.get('items',[])]
+        st.caption('조회 검색어: '+comp_query)
+    else:
+        comp_query=''; comp_titles=[]
+        st.info('④에서 블로그 검색을 먼저 실행하세요.')
+report=analyze_titles(comp_titles)
+if report['titles']:
+    import pandas as pd
+    st.metric('중복 제거한 제목 수',len(report['titles']))
+    st.bar_chart(pd.Series(report['counts'],name='제목 수'))
+    st.caption('제목에서 관찰되지 않은 관점: '+(', '.join(report['unseen']) or '없음'))
+    with st.expander('관점별 일치 제목 확인'):
+        for label, hits in report['hits'].items():
+            st.write(f'{label} ({len(hits)}개)')
+            for title in hits: st.text(title)
+    if comp_query.strip():
+        plan=gap_prompt(comp_query,report)
+        st.code(plan,language=None)
+        st.download_button('차별화 기획 요청문 저장',plan,file_name='competition_brief.txt')
+    else: st.info('분석 주제를 입력하면 차별화 기획문이 표시됩니다.')
+st.divider(); st.caption('V1.6 · 자동 발행 없음 · 시간별 GitHub 예약 수집 설정 (실행 확인 필요) · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

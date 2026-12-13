@@ -29,6 +29,8 @@ jobs:
           node --check /tmp/radar.js
           node --check docs/performance.js
           node test_performance.js
+          node --check docs/planner.js
+          node test_planner.js
       - name: Unit tests
         run: python -m unittest discover -v
       - name: Install app dependencies for UI smoke test

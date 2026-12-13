@@ -62,8 +62,8 @@ def keywords_from(items,seeds,limit=18):
     candidates=list(dict.fromkeys(seeds+[k for k,n in counts.most_common(60) if n>=2]))
     return candidates[:limit]
 ALIASES={
-    '금리':['interest rate','policy rate','federal funds','monetary policy'],
-    '환율':['exchange rate','foreign exchange','currency'],
+    '금리':['interest rate','interest rates','policy rate','bank rate','federal funds','monetary policy','monetary policy meeting','policy interest rate'],
+    '환율':['exchange rate','exchange rates','foreign exchange','currency','japanese yen','sterling','canadian dollar'],
     '경제':['economic growth','gross domestic product','economic outlook','gdp'],
     '물가':['consumer price','inflation','producer price','cpi','ppi'],
     '고용':['employment','payroll','unemployment','job openings'],

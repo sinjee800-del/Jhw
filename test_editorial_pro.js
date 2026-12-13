@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview,opportunities,opportunityBrief}=require('./docs/editorial_pro.js');
+const {valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview,opportunities,opportunityBrief,engagementCompare,QUALITY,qualityReview,qualityBrief}=require('./docs/editorial_pro.js');
 const t=Date.parse('2026-12-13T12:00:00+09:00');
 const post={title:'퇴직금 계산',url:'https://blog.naver.com/jhw93_/123',date:'2026-08-01T12:00:00+09:00'};
 const checked=valid({kind:'refresh',url:post.url,title:post.title,checked:'2026-12-10',reason:'정기 검토',state:'변경 없음'},t);
@@ -49,3 +49,25 @@ assert.deepEqual(opportunities([a,b],[],a.scope,a.end,t).rows[0].flags,['관심 
 assert.equal(opportunities([{...a,impressions:10,clicks:0},{...b,impressions:20,clicks:10}],[],a.scope,a.end,t).total,0);
 assert.throws(()=>opportunities([],[],a.scope,'2026-12-13',t));
 console.log('Search opportunity tests passed');
+
+const e=valid({kind:'engagement',definition:'블로그 전체 실제 7일 순방문자',end:'2026-12-12',seconds:130,visitors:100,returning:20},t);
+const e0=valid({...e,end:'2026-12-05',seconds:150,visitors:200,returning:50},t);
+const ec=engagementCompare([e,e0],e.definition,e.end,t);
+assert.equal(ec.secondsDelta,-20);
+assert.equal(ec.rateDelta,-5);
+assert.equal(engagementCompare([e,{...e0,definition:'다른 범위'}],e.definition,e.end,t).rateDelta,null);
+assert.equal(engagementCompare([{...e,visitors:0,returning:0},e0],e.definition,e.end,t).currentRate,null);
+assert.equal(engagementCompare([e],e.definition,e.end,t).secondsDelta,null);
+assert.throws(()=>valid({...e,returning:101},t));
+assert.throws(()=>valid({...e,visitors:null},t));
+assert.throws(()=>valid({...e,seconds:null,visitors:null,returning:null},t));
+assert.throws(()=>valid({...e,end:'2026-12-13'},t));
+assert.equal(valid({...e,seconds:'',visitors:'100',returning:'0'},t).seconds,null);
+assert.equal(clean({schema:1,items:[e,a,checked]},t).items.length,3);
+assert.throws(()=>clean({schema:1,items:[e,e]},t));
+const qr=qualityReview('퇴직금 계산',QUALITY.map((_,i)=>i===0));
+assert.equal(qr.confirmed.length,1);
+assert.equal(qr.pending.length,QUALITY.length-1);
+assert.ok(qualityBrief(qr).includes('품질 검수 V4.3'));
+assert.throws(()=>qualityReview('테스트',[true]));
+console.log('Reader engagement and quality tests passed');

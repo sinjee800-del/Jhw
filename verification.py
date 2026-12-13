@@ -3,6 +3,10 @@ from urllib.parse import urlsplit
 from engine import normalize, safe_url, now
 from editorial import titles, is_own_link
 OFFICIAL={
+    'boj.or.jp':'일본은행',
+    'bankofengland.co.uk':'영란은행',
+    'bankofcanada.ca':'캐나다 중앙은행',
+    'moel.go.kr':'고용노동부',
     'bok.or.kr':'한국은행',
     'federalreserve.gov':'미국 연준',
     'bls.gov':'미국 노동통계국',

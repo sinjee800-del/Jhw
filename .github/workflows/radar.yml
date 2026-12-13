@@ -1,0 +1,38 @@
+name: Market Insight checks and public snapshot
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: market-insight-checks
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Python files
+        run: python -m compileall -q .
+      - name: Unit tests
+        run: python -m unittest discover -v
+      - name: Collect public RSS data
+        if: github.event_name != 'push'
+        run: python snapshot.py
+      - name: Store snapshot
+        if: always() && github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-rss-snapshot
+          path: snapshot.json
+          if-no-files-found: ignore
+          retention-days: 7

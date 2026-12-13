@@ -8,7 +8,8 @@
   if(!Number.isInteger(total)||total<1||total>70||weights.length!==3||weights.some(x=>!Number.isFinite(x)||x<0)||weights.reduce((a,b)=>a+b,0)!==100)throw Error('주간 목표 또는 비율 오류');
   const exact=weights.map(w=>total*w/100),counts=exact.map(Math.floor);
   const order=exact.map((x,i)=>({i,f:x-counts[i]})).sort((a,b)=>b.f-a.f||a.i-b.i);
-  for(let i=0;i<total-counts.reduce((a,b)=>a+b,0);){const remaining=total-counts.reduce((a,b)=>a+b,0);if(!remaining)break;counts[order[i++].i]++;}
+  const remaining=total-counts.reduce((a,b)=>a+b,0);
+  for(let i=0;i<remaining;i++)counts[order[i].i]++;
   return counts;
  }
  function plan(data={},target=14,now=Date.now()){

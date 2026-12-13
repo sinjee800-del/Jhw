@@ -68,7 +68,7 @@ function render(){
  $('plannerbackup').disabled=!items.length;
 }
 window.marketPlanner={publishedTitles:()=>items.filter(r=>r.status==='발행 완료').map(r=>r.title),
- addTopic:(title,source='')=>{reset();$('plannertitle').value=String(title).slice(0,200);$('plannersource').value=source||'';$('plannerform').scrollIntoView({block:'start'});msg('글감의 계획일과 유형을 선택하고 저장하세요.');}};
+ addTopic:(title,source='',planned='')=>{reset();if(dateOK(planned))$('plannerdate').value=planned;$('plannertitle').value=String(title).slice(0,200);$('plannersource').value=source||'';$('plannerform').scrollIntoView({block:'start'});msg('글감의 계획일과 유형을 선택하고 저장하세요.');}};
 $('plannerstate').onchange=()=>{$('plannerpublished').disabled=$('plannerstate').value!=='발행 완료';if($('plannerpublished').disabled)$('plannerpublished').value='';};
 $('plannerform').onsubmit=e=>{
  e.preventDefault();

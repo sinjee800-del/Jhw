@@ -51,7 +51,16 @@
   const scenario=goal>0&&last30.recorded===30&&last30.paired===30&&last30.rpm>0?Math.ceil(goal/last30.rpm*1000):null;
   return {recent,previous,last30,comparable,delta,change,month,remainingDays,dailyGoal,scenario};
  }
- const api={validate,clean,summarize,monthly,day,insights};
+ // Symmetric arithmetic attribution, not causal evidence or an ad-impression RPM.
+ function revenueDrivers(rows,asof=Date.now()){
+  const {recent:a,previous:b}=insights(rows,0,asof);
+  if(a.recorded!==7||b.recorded!==7||a.paired!==7||b.paired!==7||a.views<=0||b.views<=0)return {ready:false,recent:a,previous:b};
+  const traffic=(a.views-b.views)*(a.rpm+b.rpm)/2000;
+  const yieldEffect=(a.rpm-b.rpm)*(a.views+b.views)/2000;
+  const delta=Math.round((a.revenue-b.revenue)*100)/100;
+  return {ready:true,recent:a,previous:b,traffic,yieldEffect,delta};
+ }
+ const api={validate,clean,summarize,monthly,day,insights,revenueDrivers};
  if(typeof module==='object'&&module.exports){module.exports=api;return;}
  const $=id=>document.getElementById(id);if(!$('revform'))return;
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
@@ -79,6 +88,22 @@
    insight.append(make('p',x.dailyGoal===null?'이번 달 남은 하루 목표 계산 보류: 완료 날짜의 수익 기록과 양수 목표가 필요합니다.':'이번 달 목표 달성에 필요한 남은 일평균 '+fmt(x.dailyGoal)+'원 ('+x.remainingDays+'일, 오늘 포함)'));
    insight.append(make('p',x.scenario===null?'월 목표 조회수 환산 보류: 최근 30일 수익·조회수 전체 기록과 양수 수익률이 필요합니다.':'최근 30일의 조회수당 수익률이 동일하다는 가정에서 월 목표에 필요한 조회수 약 '+fmt(x.scenario)+'회'));
    insight.append(make('small','목표 환산은 고정 수익률을 가정한 산술 예시이며 예상 수익이나 광고 클릭 수가 아닙니다. 광고 단가와 수익률은 변동합니다.'));
+  }
+  const drivers=$('revdrivers');
+  if(drivers){
+   drivers.replaceChildren();
+   const d=revenueDrivers(data.rows);
+   if(!d.ready)drivers.append(make('p','비교 보류: 최근 7일과 이전 7일의 수익·조회수 기록이 모두 있고 각 기간 조회수 합계가 양수여야 합니다.'));
+   else{
+    drivers.append(make('p','이전 7일: '+fmt(d.previous.views)+'회 · 1,000회당 '+fmt(d.previous.rpm)+'원'),make('p','최근 7일: '+fmt(d.recent.views)+'회 · 1,000회당 '+fmt(d.recent.rpm)+'원'));
+    drivers.append(make('p','전체 수익 변화 '+fmt(d.delta)+'원'),make('p','조회수 변화에 해당하는 산술 기여 '+fmt(d.traffic)+'원'),make('p','조회수당 수익 변화에 해당하는 산술 기여 '+fmt(d.yieldEffect)+'원'));
+    const advice=[];
+    if(d.recent.views<d.previous.views)advice.push('유입 감소: 실제 검색어·노출·기존 글의 최신성을 확인하세요.');
+    if(d.recent.rpm<d.previous.rpm)advice.push('조회수당 수익 감소: 집계 기준과 광고 설정을 점검하세요. 광고 단가·클릭률의 원인은 별도 자료 없이는 알 수 없습니다.');
+    if(!advice.length)advice.push('두 지표가 유지되거나 개선되었습니다. 원인을 단정하지 말고 현재 운영 조건을 기록하세요.');
+    for(const t of advice)drivers.append(make('p',t));
+   }
+   drivers.append(make('small','두 기간의 평균 수익률·평균 조회수를 이용한 대칭 산술 분해입니다. 인과관계, 광고 노출 RPM, 게시물별 광고 수익을 의미하지 않습니다. 반올림으로 표시 합계에 차이가 날 수 있습니다.'));
   }
   const hist=$('revhistory');hist.replaceChildren();const ms=monthly(data.rows).slice(0,12),peak=Math.max(1,...ms.map(r=>r.total));
   if(!ms.length)hist.append(make('p','아직 수익 기록이 없습니다.'));

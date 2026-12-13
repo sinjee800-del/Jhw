@@ -6,7 +6,7 @@ from email.utils import parsedate_to_datetime
 from statistics import mean
 KST=timezone(timedelta(hours=9))
 BASE='https://naverapihub.apigw.ntruss.com'
-DEFAULT=['경제','금리','환율','국민연금','반도체','인공지능','비트코인','직장인','정부 지원금']
+DEFAULT=['경제','금리','환율','국민연금','반도체','인공지능','비트코인','물가','고용','소비','직장인','정부 지원금']
 STOP=set('오늘 내일 이번 다음 관련 발표 분석 전망 이유 총정리 공개 뉴스 단독 속보 국내 해외 세계 올해 내년 지난해 지난 최근 정부 기업 시장 우리 한국 미국 일본 중국 서울 상승 하락 증가 감소 이후 대한 위해 있다 없다 하는 한다 했다 되는 통해 기준 주요 상황 예정 지금 얼마나 어떻게 무엇 왜'.split())
 def clean(s): return html.unescape(re.sub(r'<[^>]*>','',str(s or ''))).strip()
 def normalize(s): return re.sub(r'[^가-힣a-z0-9]','',s.lower())
@@ -61,7 +61,20 @@ def keywords_from(items,seeds,limit=18):
         counts.update(phrases)
     candidates=list(dict.fromkeys(seeds+[k for k,n in counts.most_common(60) if n>=2]))
     return candidates[:limit]
-def matches(k,title): return bool(normalize(k)) and normalize(k) in normalize(title)
+ALIASES={
+    '금리':['interest rate','policy rate','federal funds','monetary policy'],
+    '환율':['exchange rate','foreign exchange','currency'],
+    '경제':['economic growth','gross domestic product','economic outlook','gdp'],
+    '물가':['consumer price','inflation','producer price','cpi','ppi'],
+    '고용':['employment','payroll','unemployment','job openings'],
+    '소비':['personal consumption','consumer spending','retail sales'],
+    '반도체':['semiconductor','chip'],
+    '인공지능':['artificial intelligence'],
+    '비트코인':['bitcoin'],
+}
+def matches(k,title):
+    t=normalize(title); key=normalize(k)
+    return bool(key) and (key in t or any(re.search(r'(?<![a-z])'+re.escape(a)+r'(?![a-z])',title.lower()) for a in ALIASES.get(k,[])))
 def published_match(k,posts):
     key=normalize(k)
     return [p for p in posts if len(key)>=2 and (key in normalize(p) or (len(normalize(p))>=3 and normalize(p) in key))]

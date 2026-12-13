@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {validate,clean,summarize,monthly,day}=require('./docs/revenue.js');
+const {validate,clean,summarize,monthly,day,insights}=require('./docs/revenue.js');
 const t=Date.parse('2026-12-13T00:01:00+09:00');
 const rows=[
  validate({date:'2026-12-10',revenue:'10.25',views:'100'}),
@@ -27,4 +27,21 @@ assert.equal(monthly(rows,t)[0].total,131);
 assert.equal(clean({schema:1,goal:100000,rows}).rows.length,5);
 assert.throws(()=>clean({schema:1,goal:100,rows:[rows[0],rows[0]]}));
 for(const x of [{date:'2026-02-30'},{revenue:-1},{revenue:''},{revenue:'1.234'},{views:-1}])assert.throws(()=>validate({...rows[0],...x}));
+const full=Array.from({length:30},(_,i)=>validate({date:day(t-(i+1)*86400000),revenue:i<7?20:10,views:100}));
+const x=insights(full,1000,t);
+assert.equal(x.comparable,true);
+assert.equal(x.delta,70);
+assert.equal(x.change,100);
+assert.equal(x.last30.recorded,30);
+assert.equal(x.scenario,8109);
+assert.equal(x.remainingDays,19);
+assert.equal(x.dailyGoal,810/19);
+assert.equal(insights(full.slice(1),1000,t).delta,null);
+assert.equal(insights(full.slice(1),1000,t).scenario,null);
+assert.equal(insights(full.slice(1),1000,t).dailyGoal,null);
+assert.equal(insights(full.map(r=>({...r,views:null})),1000,t).scenario,null);
+assert.equal(insights(full,0,t).dailyGoal,null);
+const zero=full.map((r,i)=>({...r,revenue:i<7?20:0}));
+assert.equal(insights(zero,1000,t).change,null);
+assert.equal(insights(zero,1000,t).delta,140);
 console.log('Revenue tests passed');

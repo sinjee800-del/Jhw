@@ -6,7 +6,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7fa;font:16px/1.6 system-ui,sans-serif}main{max-width:840px;margin:auto;padding:20px 16px 48px}h1,h2,h3{line-height:1.35}h1{font-size:clamp(25px,5vw,38px);margin:8px 0}h2{font-size:20px}h3{font-size:18px;margin:0}small,.muted{color:var(--muted)}.brand{color:var(--gold);font-size:12px;letter-spacing:2px;font-weight:700}section,article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}label{display:block;font-weight:650;margin:8px 0}textarea,input,select,button{font:inherit}textarea,input[type=file],select{width:100%;margin:4px 0 10px}textarea,select{padding:10px;border:1px solid var(--line);border-radius:8px;background:#101e32;color:#fff}button{background:var(--gold);color:#172336;border:0;border-radius:8px;font-weight:700;padding:10px 14px;cursor:pointer;min-height:44px}button.secondary{background:#263c57;color:#fff;border:1px solid var(--line)}button:disabled{opacity:.5}button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}.actions{display:flex;flex-wrap:wrap;gap:8px}.warning{color:#ffe0a4;white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--gold);overflow-wrap:anywhere}progress{width:100%;accent-color:var(--gold);height:10px}article p{margin:6px 0}article ul{padding-left:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}#status{white-space:pre-wrap;overflow-wrap:anywhere}.score{color:var(--gold);font-weight:700}footer{margin-top:22px;color:var(--muted);font-size:13px}
 input[type=text],input[type=number],input[type=datetime-local],input[type=date]{width:100%;margin:4px 0 10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#101e32;color:#fff;min-height:44px}#postanalysis h3{margin-top:16px}#postanalysis progress{margin-bottom:8px}
 </style></head><body><main>
-<div class="brand">MARKET INSIGHT · LITE V3.2</div><h1>오늘의 키워드 레이더</h1><p class="muted">Streamlit이나 네이버 API 없이 공개 경제자료 스냅샷을 확인하고 글감을 기획해요.</p>
+<div class="brand">MARKET INSIGHT · LITE V3.3</div><h1>오늘의 키워드 레이더</h1><p class="muted">Streamlit이나 네이버 API 없이 공개 경제자료 스냅샷을 확인하고 글감을 기획해요.</p>
 <nav class="actions" aria-label="빠른 이동"><a href="#radarstart">이슈 찾기</a><a href="#calendar">경제 일정</a><a href="#planner">글감 보관함</a><a href="#performance">성과 분석</a></nav>
 <section id="radarstart"><h2>1. 데이터 불러오기</h2><div class="actions"><button id="refresh">공개 자료 새로고침</button><button class="secondary" id="demo">예제 체험</button></div>
 <label for="file">또는 GitHub Actions의 snapshot.json 선택</label><input id="file" type="file" accept=".json,application/json"><p id="status" role="status">공개 자료를 불러오는 중입니다.</p><p class="warning" id="warnings"></p><a href="https://github.com/sinjee800-del/Jhw/actions" target="_blank" rel="noopener noreferrer">자동 수집 기록 확인</a></section>
@@ -20,6 +20,7 @@ input[type=text],input[type=number],input[type=datetime-local],input[type=date]{
 </div><label for="manualtopic">직접 발견한 글감</label><textarea id="manualtopic" rows="2" maxlength="200" placeholder="주제 또는 기사 제목"></textarea><label for="manualurl">원문 주소 (선택)</label><textarea id="manualurl" rows="2" maxlength="2000" placeholder="https://..."></textarea><button id="manualplan">직접 입력 글감으로 기획문 만들기</button><p id="manualstatus" role="status"></p><pre id="manualprompt"></pre><button id="manualcopy" class="secondary" disabled>직접 입력 기획문 복사</button> <button id="manualstash" class="secondary">직접 입력 글감 보관</button></section>
 <section><h2>2. 기존 글 중복 검사</h2><div id="blogstatus" role="status">최근 공개 블로그 글 조회 중</div><label><input type="checkbox" id="blogexclude" checked> 공개 RSS 최근 글도 중복 검사에 반영</label><details><summary>마켓 인사이트 최근 공개 글</summary><div id="blogposts"></div></details><label for="existing">이미 작성한 주제나 글 제목 (한 줄에 하나)</label><textarea id="existing" rows="4" placeholder="국민연금 인상&#10;달러 환율 전망"></textarea><label><input type="checkbox" id="exclude" checked> 중복 의심 글감 숨기기</label><small>입력은 이 브라우저 화면에서만 처리됩니다. 서버나 GitHub로 전송하지 않습니다.</small></section>
 <section><h2>3. 추천 글감 TOP 5</h2><p class="muted">뉴스 기반 기획점수이며 검색량이나 예상 조회수가 아닙니다.</p><div id="results" aria-live="polite"></div></section>
+<section id="followup"><h2>후속 이슈 재발견</h2><p class="muted">기존 공개 블로그 글의 발행 시각보다 늦게 발표된 공식기관 자료를 별도로 표시합니다. 새로운 사실인지 본문을 직접 비교해야 합니다.</p><div id="followupresults" aria-live="polite"></div></section>
 <section><h2>키워드 변화 기록</h2><p class="muted">성공한 공개 RSS 수집의 관측값을 최대 7일간 기록합니다. 실제 네이버 검색량이 아닙니다.</p><label for="historykeyword">관찰 키워드</label><select id="historykeyword"></select><label for="historyrange">조회 기간</label><select id="historyrange"><option value="24">최근 24시간</option><option value="168">최근 7일</option></select><p id="historystatus" role="status"></p><div id="historychart"></div><small>기록에 없는 키워드는 0건이 아닌 미관측으로 처리합니다. 출처 구성과 수집 성공 여부가 달라지면 단순 비교에 주의하세요.</small></section>
 <section><h2>4. 원고 기획문 만들기</h2><label for="topic">작성할 글감</label><select id="topic"><option>먼저 자료를 불러오세요.</option></select><label for="chapters">챕터 수</label><select id="chapters"><option>4</option><option>6</option><option>8</option><option selected>10</option></select><label for="facts">원문 확인 메모 (선택)</label><textarea id="facts" rows="3" placeholder="확인한 수치, 발표일, 사건일 등"></textarea>
 <div class="actions"><button id="copy" disabled>ChatGPT 작성 요청문 복사</button><button id="save" class="secondary" disabled>기획문 저장</button></div><p id="copystatus" role="status"></p><pre id="prompt"></pre></section>
@@ -51,6 +52,7 @@ function load(data,demo=false){snapshot=parse(data);example=demo;$('facts').valu
 function duplicates(k){const key=norm(k);return [...$('existing').value.split(/\n/),...(window.marketPlanner?.publishedTitles()||[]),...($('blogexclude').checked?blogPosts.map(p=>p.title):[])].map(norm).filter(Boolean).some(x=>key.length>=2&&(x.includes(key)||(x.length>=3&&key.includes(x))));}
 function render(){
  const area=$('results');area.replaceChildren();const previous=$('topic').value;$('topic').replaceChildren();picks=[];
+ renderFollowup();
  if(!snapshot){area.append(el('p','불러온 자료가 없습니다.'));updatePrompt();return;}
  const age=(Date.now()-Date.parse(snapshot.collected_at))/3600000;
  $('status').textContent=(example?'가상 예제 · 실제 뉴스 아님':'수집 기준 '+kst(snapshot.collected_at))+' · 전체 '+snapshot.sample_size+'건 / 최근 48시간 '+snapshot.recent_sample_size+'건';
@@ -184,5 +186,20 @@ function renderCalendar(){
 }
 $('calrange').onchange=renderCalendar;$('refresh').addEventListener('click',loadCalendar);
 $('calmanual').onclick=()=>{const title=$('caltitle').value.trim(),date=$('caldate').value,url=link($('calurl').value.trim());if(!title||!date||!url){$('calmanualstatus').textContent='확인한 제목, 날짜, 공식 주소를 모두 입력하세요.';return;}$('calmanualstatus').textContent='보관함에서 내용을 확인하고 저장하세요.';window.marketPlanner?.addTopic(title,url,date);};
+function renderFollowup(){
+ const area=$('followupresults');if(!area)return;area.replaceChildren();
+ if(!window.marketFollowup||!snapshot||example){area.append(el('p','실제 공개 수집 자료가 필요합니다.'));return;}
+ if(!blogPosts.length){area.append(el('p','최근 공개 블로그 글 자료가 없어 발행 시각을 비교할 수 없습니다.'));return;}
+ const rows=window.marketFollowup.candidates(snapshot,blogPosts);
+ if(!rows.length){area.append(el('p','현재 표본에서 조건에 맞는 후속 자료 후보가 없습니다.'));return;}
+ for(const r of rows){
+ const card=el('article');card.append(el('h3',r.keyword),el('p','기존 글: '+r.old.title+' · '+kst(r.old.date)));
+ const old=el('a','기존 글 열기');old.href=r.old.url;old.target='_blank';old.rel='noopener noreferrer';card.append(old);
+ for(const a of r.articles){const p=el('p',a.title+' · '+kst(a.date)+' ');const l=el('a','공식 원문');l.href=a.url;l.target='_blank';l.rel='noopener noreferrer';p.append(l);card.append(p);}
+ const copy=el('button','후속 글 검토 요청문 복사');copy.onclick=async()=>{try{await navigator.clipboard.writeText(window.marketFollowup.prompt(r));copy.textContent='복사 완료';}catch{copy.textContent='복사 실패: 아래 요청문 직접 선택';}};
+ const details=el('details');details.append(el('summary','검토 요청문'),el('pre',window.marketFollowup.prompt(r)));
+ const stash=el('button','후속 글감 보관');stash.className='secondary';stash.onclick=()=>window.marketPlanner?.addTopic(r.keyword+' 후속 이슈',r.articles[0].url);
+ card.append(copy,stash,details);area.append(card);}
+}
 refresh();loadHistory();loadBlog();loadCalendar();
-</script><script src="./planner.js" defer></script><script src="./performance.js" defer></script></main></body></html>
+</script><script src="./followup.js" defer></script><script src="./planner.js" defer></script><script src="./performance.js" defer></script></main></body></html>

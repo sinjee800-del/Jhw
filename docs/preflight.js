@@ -81,7 +81,7 @@
  $('preflightchecks').addEventListener('change',clear);
  $('preflightrefresh').onclick=()=>{refreshProjects();invalidate();};
  $('preflightcopy').onclick=async()=>{if(!current)return;const s=brief(current.opts,current.r);try{await navigator.clipboard.writeText(s);$('preflightstatus').textContent='검수 요청문 복사 완료';}catch{$('preflightprompt').textContent=s;}};
- root.marketPreflight={setTopic:(k,n)=>{if($('preflightbody').value.trim()&&!confirm('검수 화면의 주제를 변경할까요? 본문은 그대로 유지됩니다.'))return;$('preflightkeyword').value=k;$('preflightchapters').value=String(n);invalidate();$('preflightform').scrollIntoView({block:'start'});}};
+ root.marketPreflight={openWorkspace:(title,n,id)=>{if(($('preflightbody').value.trim()||$('preflighttitle').value.trim()||$('preflightsources').value.trim())&&!confirm('현재 검수 입력을 비우고 선택한 글감으로 이동할까요?'))return; $('preflighttitle').value=String(title).slice(0,200);$('preflightkeyword').value=String(title).slice(0,100);$('preflightchapters').value=String(n);$('preflightbody').value='';$('preflightsources').value='';refreshProjects();$('preflightimage').value=id||'';invalidate();$('preflightform').scrollIntoView({block:'start'});},setTopic:(k,n)=>{if($('preflightbody').value.trim()&&!confirm('검수 화면의 주제를 변경할까요? 본문은 그대로 유지됩니다.'))return;$('preflightkeyword').value=k;$('preflightchapters').value=String(n);invalidate();$('preflightform').scrollIntoView({block:'start'});}};
  for(const e of ['plannerchange','radarchange','imagestaskchange'])document.addEventListener(e,()=>{refreshProjects();clear();});
  refreshProjects();
 })(typeof window!=='undefined'?window:globalThis);

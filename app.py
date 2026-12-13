@@ -1,10 +1,11 @@
 import os, json
+from editorial import own_blog, near_posts, titles, export_rank
 from public_feeds import FEEDS, fetch_feeds
 import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.1')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V1.2')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -25,6 +26,8 @@ client=Hub(kid,sk)
 with st.expander('① 관심 분야 및 기존 글 설정',expanded=True):
     seeds=st.text_area('검색할 주제 (한 줄에 하나, 최대 10개)','\n'.join(DEFAULT),height=170)
     posts=st.text_area('이미 발행한 글 제목 또는 핵심 키워드 (한 줄에 하나)',placeholder='젠슨 황 GPU 임대 선언\n2027년 국민연금 인상',height=100)
+    auto=st.checkbox('내 블로그 공개 RSS 제목으로 중복 검사',value=True)
+    blog_id=st.text_input('블로그 ID','jhw93_',disabled=not auto)
     hide=st.checkbox('중복 후보 숨기기',value=False)
     run=st.button('이슈 후보 발굴',type='primary',use_container_width=True)
 if run:
@@ -34,7 +37,10 @@ if run:
     elif mode=='실제 네이버 API' and not live: st.error('서버 API 키가 필요합니다.')
     else:
         raw=[]; errors=[]
-        counts={}
+        counts={}; own=[]; own_error=None
+        if auto and mode!='예제 데이터':
+            try: own=own_blog(blog_id)
+            except (ValueError,RuntimeError) as e: own_error=str(e)
         if mode=='예제 데이터': items=demo()
         elif mode=='공공기관 RSS':
             with st.spinner('공식 보도자료 RSS 조회 중'):
@@ -45,7 +51,7 @@ if run:
                     try: raw.extend(client.search('news',q,40)['items'])
                     except (RuntimeError,KeyError,TypeError) as e: errors.append(f'{q}: {e}')
             items=news_items(raw)
-        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts}
+        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts,'own':own,'own_error':own_error}
 if 'radar' in st.session_state:
     d=st.session_state['radar']; items=d['items']; asof=d['asof']
     st.caption(f'조회 기준: {asof:%Y-%m-%d %H:%M} KST | {d["mode"]} | 네이버 검색 표본 {len(items)}건' if d['mode']=='실제 네이버 API' else ('예제 데이터 — 실제 기사·현재 검색량 아님' if d['mode']=='예제 데이터' else '공식기관 RSS 표본 — 뉴스 전체나 검색량이 아님'))
@@ -57,7 +63,19 @@ if 'radar' in st.session_state:
                 st.write(a['title']); st.caption((a['date'].strftime('%Y-%m-%d %H:%M KST') if a['date'] else '발표 시각 미제공')+' · '+a['host'])
                 if a['url']: st.link_button(f'공식 원문 {j}',a['url'])
     for err in d['errors']: st.warning(err)
-    candidates=keywords_from(items,d['queries']); results=rank(items,candidates,lines(posts),asof)
+    own=d.get('own',[])
+    if d.get('own_error'): st.warning(d['own_error'])
+    if own:
+        with st.expander(f'내 블로그 최근 공개 글 {len(own)}개'):
+            for j,p in enumerate(own,1):
+                st.write(p['title']); st.link_button(f'기존 글 {j}',p['url'])
+    candidates=keywords_from(items,d['queries']); results=rank(items,candidates,lines(posts)+[p['title'] for p in own],asof)
+    for r in results:
+        near=near_posts(r['keyword'],own)
+        r['related']=near
+        if near and not r['duplicate']: r['score']=max(0,r['score']-35)
+        r['duplicate']=list(dict.fromkeys(r['duplicate']+[p['title'] for p in near]))
+    results.sort(key=lambda r:(r['score'],r['recent'],r['total']),reverse=True)
     visible=[r for r in results if r['total']>0 and not(hide and r['duplicate'])]
     st.subheader('② 이슈 후보 순위')
     st.caption('기획점수: 최근 6시간 기사 40 + 48시간 표본 20 + 출처 도메인 20 + 최근 증가 신호 20 − 중복 35. 검색량·조회수 예측 아님. 뉴스 날짜는 네이버 제공 시각일 수 있음.')
@@ -72,10 +90,18 @@ if 'radar' in st.session_state:
                     for j,a in enumerate(r['articles'][:6],1):
                         st.write(a['title']); st.caption(f'{a["date"]:%m/%d %H:%M} KST · {a["host"]}')
                         if a['url'] and d['mode']!='예제 데이터': st.link_button(f'{r["keyword"]} · 기사 {j} 원문',a['url'])
+        st.download_button('후보 순위 CSV 저장',export_rank(visible),file_name='keyword_radar.csv',mime='text/csv')
         selected=st.selectbox('글 작성 후보 선택',[r['keyword'] for r in visible])
+        st.markdown('**추천 제목 초안 (사실 검증 전)**')
+        for kind,title in titles(selected).items(): st.write(f'{kind}: {title}')
+        related=next((r['related'] for r in visible if r['keyword']==selected),[])
+        if related:
+            st.caption('관련 기존 글 후보 — 실제 내용 확인 후 내부 링크로 활용')
+            for j,p in enumerate(related,1):
+                st.write(p['title']); st.link_button(f'관련 글 {j}',p['url'])
         st.code(draft_prompt(selected),language=None)
         st.download_button('글 기획 요청문 저장',draft_prompt(selected),file_name='blog_prompt.txt')
-    st.caption('중복은 입력한 제목/키워드와 문자열을 비교한 결과이며, 모든 기존 글을 자동으로 검사하지 않습니다.')
+    st.caption('중복은 직접 입력한 제목 및 공개 RSS에 포함된 최근 게시물의 제목 비교 결과입니다. 전체 게시물·본문을 검사하지 않습니다.')
 else:
     st.info('이슈 후보 발굴 버튼을 누르면 분석을 시작합니다.')
 st.divider()
@@ -121,4 +147,4 @@ if mode=='실제 네이버 API' and 'blogs' in st.session_state:
         url=safe_url(a.get('link')); 
         if url: st.link_button(f'게시물 {i} 확인',url)
     st.caption('API 유사도 정렬이며 실제 모바일 통합검색 순위와 다를 수 있습니다.')
-st.divider(); st.caption('V1.1 · 자동 발행 없음 · 시간별 자동 수집 없음 · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')
+st.divider(); st.caption('V1.2 · 자동 발행 없음 · 시간별 자동 수집 없음 · 기사 및 게시물은 네이버 검색 결과로 출처 표시 · 이용 약관과 API 호출량을 확인하세요.')

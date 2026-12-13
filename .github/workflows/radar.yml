@@ -46,6 +46,8 @@ jobs:
           node test_writing_brief.js
           node --check docs/report.js
           node test_report.js
+          node --check docs/personal_recommend.js
+          node test_personal_recommend.js
       - name: Unit tests
         run: python -m unittest discover -v
       - name: Install app dependencies for UI smoke test

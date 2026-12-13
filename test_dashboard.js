@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {overview,day}=require('./docs/dashboard.js');
+const t=Date.parse('2026-12-13T00:01:00+09:00');
+const base={snapshot:{collected_at:'2026-12-12T23:00:00+09:00',errors:[]},picks:[{keyword:'금리',priority:70}],events:[{title:'past',start:'2026-12-12T23:59:00+09:00'},{title:'today',start:'2026-12-13T22:30:00+09:00'},{title:'tomorrow',start:'2026-12-14T00:00:00+09:00'}],calendarState:'ok'};
+assert.equal(day(t),'2026-12-13');
+const result=overview(base,t);
+assert.equal(result.news,'fresh');
+assert.equal(result.scheduleCount,1);
+assert.equal(result.schedule[0].title,'today');
+assert.equal(result.picks[0].priority,70);
+assert.equal(result.revenue,null);
+assert.equal(overview({...base,demo:true},t).picks.length,0);
+assert.equal(overview({...base,demo:true},t).news,'demo');
+assert.equal(overview({...base,snapshot:{...base.snapshot,errors:['x']}},t).news,'partial');
+assert.equal(overview(base,t+7*3600000).news,'stale');
+assert.equal(overview({},t).news,'missing');
+console.log('Dashboard tests passed');

@@ -41,6 +41,9 @@ jobs:
           node test_competition.js
           node --check docs/title_review.js
           node test_title_review.js
+          node --check docs/writing_brief.js
+          node --check docs/writing_init.js
+          node test_writing_brief.js
       - name: Unit tests
         run: python -m unittest discover -v
       - name: Install app dependencies for UI smoke test

@@ -1,4 +1,4 @@
-# MARKET INSIGHT — 키워드 레이더 V1.0
+# MARKET INSIGHT — 키워드 레이더 V1.1
 
 ## 웹 배포
 1. https://share.streamlit.io 에서 GitHub 계정으로 로그인합니다.
@@ -29,3 +29,9 @@ python -m unittest -v test_engine.py
 - https://api.ncloud-docs.com/docs/naver-api-hub-search-news
 - https://api.ncloud-docs.com/docs/naver-api-hub-search-blog
 - https://api.ncloud-docs.com/docs/naver-api-hub-search-trend
+
+## API 없이 사용하기 (V1.1)
+사이드바에서 공공기관 RSS를 선택하고 이슈 후보 발굴을 누르면 한국은행 보도자료·주간보도계획, 연준 보도자료, 미국 노동통계국 지표의 제목·날짜·원문 링크를 조회합니다. RSS 표본은 언론 전체 뉴스나 검색량을 뜻하지 않습니다. 날짜가 없거나 오래된 발표는 최신 키워드 점수에서 제외됩니다. 외부 피드 장애는 화면에 표시합니다. 실제 Streamlit 서버에서 피드 접속은 배포 후 검증해야 합니다.
+- https://www.bok.or.kr/static/view/popup/rss_popup.html
+- https://www.federalreserve.gov/feeds/feeds.htm
+- https://www.bls.gov/feed/

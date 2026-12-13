@@ -75,7 +75,7 @@ const status=message=>{$('poststatus').textContent=message;};
 try{const raw=localStorage.getItem(KEY);if(raw)rows=cleanList(JSON.parse(raw));}catch(e){storageOK=false;status('저장된 기록을 읽지 못했습니다. 기존 데이터를 덮어쓰지 않도록 임시 모드로 사용합니다.');}
 function persist(next){
  if(storageOK){try{localStorage.setItem(KEY,JSON.stringify({schema:1,posts:next}));}catch(e){storageOK=false;status('브라우저 저장 실패: 현재 화면에서만 유지됩니다. 백업 파일을 저장하세요.');}}
- rows=next;render();
+ rows=next;render();document.dispatchEvent(new Event('performancechange'));
 }
 function fmt(n){return n===null?'—':n.toLocaleString('ko-KR',{maximumFractionDigits:1});}
 function renderStrategy(){
@@ -109,6 +109,7 @@ function render(){
  $('postbackup').disabled=!rows.length;
  renderStrategy();
 }
+root.marketPerformance={dashboard:()=>{const t=Date.now();return summarize(rows.filter(r=>{const p=Date.parse(r.published+':00+09:00');return p>=t-30*86400000&&p+86400000<=t;}));}};
 $('postform').onsubmit=e=>{
  e.preventDefault();
  try{
@@ -127,6 +128,6 @@ $('postrestore').onchange=async e=>{
  if(!confirm('현재 기록을 백업 파일의 기록으로 교체할까요?'))return;
  status('백업 불러오기 완료');persist(incoming);}catch(err){status(err.message);}finally{e.target.value='';}
 };
-$('postclear').onclick=()=>{if(confirm('이 브라우저의 게시물 성과 기록을 모두 삭제할까요?')){try{localStorage.removeItem(KEY);storageOK=true;rows=[];render();status('기록 삭제 완료');}catch(e){status('저장소 삭제 실패. 브라우저 사이트 데이터 설정을 확인하세요.');}}};
+$('postclear').onclick=()=>{if(confirm('이 브라우저의 게시물 성과 기록을 모두 삭제할까요?')){try{localStorage.removeItem(KEY);storageOK=true;rows=[];render();document.dispatchEvent(new Event('performancechange'));status('기록 삭제 완료');}catch(e){status('저장소 삭제 실패. 브라우저 사이트 데이터 설정을 확인하세요.');}}};
 render();
 })(typeof window!=='undefined'?window:globalThis);

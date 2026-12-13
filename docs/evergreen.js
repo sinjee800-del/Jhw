@@ -33,7 +33,57 @@
   if(includePrivate&&evidence.traffic)lines.push('비공개 운영 참고(공개 원고에 넣지 말 것): '+evidence.traffic.periods.map(p=>p.start+'~'+p.end+' / '+p.days+'일 관측 / '+p.count+'건 기록').join('; '));
   return lines.join('\n');
  }
- if(typeof module==='object'&&module.exports){module.exports={windows,recurring,trendEvidence,prompt};return;}
+ const SEASONAL=[
+  ['연말정산 공제·신청 절차','새해 최저임금·사회보험 변경'],
+  ['연말정산 결과 확인','졸업·취업 준비 비용'],
+  ['봄 이사 비용·임대차 계약','신학기 가계 지출'],
+  ['봄철 자동차 유지비','상반기 채용 준비'],
+  ['종합소득세 신고 조건·절차','가정의 달 소비·지원 제도'],
+  ['자동차세 납부 방법','여름철 전기요금 대비'],
+  ['휴가 비용 비교','여름철 냉방비 절약'],
+  ['여름철 에너지 비용','하반기 채용 준비'],
+  ['재산세 납부 확인','명절 장바구니 물가'],
+  ['난방비 대비','가을 이사 계약 확인'],
+  ['연말정산 사전 준비','겨울 에너지 지원 제도'],
+  ['자동차세 납부 확인','새해 달라지는 제도']
+ ];
+ function seasonal(rows=[],offset=1,now=Date.now()){
+  if(![0,1].includes(offset)||!Number.isFinite(now))throw Error('조사 대상 월을 확인하세요.');
+  const today=day(now+9*3600000),y=Number(today.slice(0,4)),m=Number(today.slice(5,7));
+  const target=day(Date.UTC(y,m-1+offset,1)).slice(0,7),month=Number(target.slice(5,7)),year=Number(target.slice(0,4));
+  const periods=[year-2,year-1].map(v=>({start:day(Date.UTC(v,month-1,1)),end:day(Date.UTC(v,month,0))}));
+  const coverage=periods.map(()=>new Set()),map=new Map();
+  for(const r of rows){
+   if(!r||typeof r.date!=='string'||r.date>=today||!Number.isSafeInteger(r.count)||r.count<1)continue;
+   const i=periods.findIndex(p=>r.date>=p.start&&r.date<=p.end),k=norm(r.keyword);
+   if(i<0||k.length<2)continue;
+   coverage[i].add(r.date);
+   if(!map.has(k))map.set(k,{topic:r.keyword,groups:periods.map(()=>({dates:new Set(),count:0}))});
+   const g=map.get(k).groups[i];g.dates.add(r.date);g.count+=r.count;
+  }
+  const candidates=[...map.values()].filter(r=>r.groups.every(g=>g.dates.size>=3)).map(r=>({topic:r.topic,periods:r.groups.map((g,i)=>({...periods[i],days:g.dates.size,count:g.count}))})).sort((a,b)=>Math.min(...b.periods.map(p=>p.days))-Math.min(...a.periods.map(p=>p.days))||a.topic.localeCompare(b.topic,'ko')).slice(0,10);
+  return {target,periods:periods.map((p,i)=>({...p,recordedDays:coverage[i].size})),candidates,ideas:SEASONAL[month-1]};
+ }
+ function upcoming(input={},now=Date.now()){
+  if(input.calendarState!=='ok')return [];
+  const seen=new Set(),out=[];
+  for(const e of input.events||[]){
+   if(!e||typeof e.title!=='string'||!/(?:Z|[+-]\d\d:\d\d)$/.test(e.start??''))continue;
+   const t=Date.parse(e.start),key=e.title+'|'+t;
+   if(!Number.isFinite(t)||t<now||t>now+30*DAY||seen.has(key))continue;
+   seen.add(key);
+   out.push({title:e.title,start:e.start,source:'https://www.bls.gov/schedule/',prepare:day(Math.max(now,t-7*DAY)+9*3600000)});
+  }
+  return out.sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)).slice(0,15);
+ }
+ function seasonalBrief(topic,target,evidence=null,event=null){
+  const lines=['마켓 인사이트 선제적 계절형·일정형 조사 V4.5','후보 주제: '+topic,'조사 대상 월: '+target,'실제 네이버 데이터랩·Google Trends에서 가능하면 2~3년 동일 조건의 검색 관심도를 조사하고 전후 달과 전년 동월을 비교하세요. 관측하지 못한 검색량이나 반복 급증을 단정하지 마세요.'];
+  if(evidence)lines.push('비공개 운영 참고 (공개 원고 제외): '+evidence.periods.map(p=>p.start+'~'+p.end+' / '+p.days+'일 관측 / '+p.count+'건 기록').join('; '));
+  if(event)lines.push('공개 수집 일정 후보: '+event.title+' / '+event.start+' / '+event.source+' / 조사 시작 제안 '+event.prepare+' (KST). 실제 공식 일정과 변경 여부를 다시 확인하세요.');
+  lines.push('당해 연도 공식 시행일·신청 기간·발표일·변경 사항을 확인하고 이전 연도의 일정을 그대로 적용하지 마세요. 확정 전에는 준비 가이드만 작성하고 발표 뒤 실제 결과로 갱신하세요. 기존 내 글과 독자 질문을 비교하고 중복이면 실질적 갱신을 검토하세요. 선제 조사 시점과 실제 발행 권고 시점을 구분하며 조회수·수익을 보장하지 마세요.');
+  return lines.join('\n');
+ }
+ if(typeof module==='object'&&module.exports){module.exports={windows,recurring,trendEvidence,prompt,seasonal,upcoming,seasonalBrief};return;}
  const $=id=>document.getElementById(id);if(!$('evergreenform'))return;
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
  const traffic=()=>recurring(root.marketSearchTraffic?.reportRows?.()||[]);
@@ -64,7 +114,33 @@
  for(const id of ['evergreentopic','evergreenprivate'])$(id).addEventListener('input',clear);
  $('evergreencopy').onclick=async()=>{if(!generated)return;try{await navigator.clipboard.writeText(generated);$('evergreenstatus').textContent='조사 요청문 복사 완료';}catch{$('evergreenstatus').textContent='아래 요청문을 직접 복사하세요.';}};
  $('evergreensearch').onclick=()=>{const k=$('evergreentopic').value.trim();if(k)root.marketSourceSearch?.setKeyword(k);};
- $('evergreenstash').onclick=()=>{const k=$('evergreentopic').value.trim();if(k)root.marketPlanner?.addTopic(k);};
+ $('evergreenstash').onclick=()=>{const k=$('evergreentopic').value.trim();if(k&&(!$('plannertitle').value.trim()||confirm('현재 글감 입력을 교체할까요?')))root.marketPlanner?.addTopic(k);};
+ function renderSeasonal(){
+  const area=$('seasonresults');if(!area)return;area.replaceChildren();$('seasonprompt').textContent='';$('seasonstatus').textContent='';
+  const f=seasonal(root.marketSearchTraffic?.reportRows?.()||[],Number($('seasonmonth').value));
+  area.append(make('p','대상 '+f.target+' · 과거 동월 기록 범위: '+f.periods.map(p=>p.start.slice(0,7)+' '+p.recordedDays+'일').join(' / ')));
+  function card(topic,note,evidence,event){
+   const c=make('article');c.append(make('h3',topic),make('p',note));
+   if(event){const a=make('a','미국 노동통계국 공식 일정');a.href=event.source;a.target='_blank';a.rel='noopener noreferrer';c.append(a);}
+   const b=make('button','조사 요청문 복사');b.type='button';b.onclick=async()=>{const text=seasonalBrief(topic,event?day(Date.parse(event.start)+9*3600000).slice(0,7):f.target,$('seasonprivate').checked?evidence:null,event);$('seasonprompt').textContent=text;try{await navigator.clipboard.writeText(text);$('seasonstatus').textContent='요청문 복사 완료';}catch{$('seasonstatus').textContent='아래 요청문을 직접 복사하세요.';}};
+   const save=make('button','글감 보관 준비');save.type='button';save.className='secondary';save.onclick=()=>{if($('plannertitle').value.trim()&&!confirm('현재 글감 입력을 교체할까요?'))return;root.marketPlanner?.addTopic(topic,event?.source||'',event?.prepare||'');};c.append(b,save);area.append(c);
+  }
+  area.append(make('h3','과거 두 해 같은 달에 관측된 검색어'));
+  if(!f.candidates.length)area.append(make('p','조건 충족 기록 없음. 자료 부족일 수 있으며 계절 수요 부재가 아닙니다.'));
+  for(const r of f.candidates)card(r.topic,r.periods.map(p=>p.start.slice(0,7)+' '+p.days+'일 관측').join(' / ')+' · 계절성 미검증',r,null);
+  area.append(make('h3','월별 조사 아이디어 (수요·일정 미검증)'));
+  for(const topic of f.ideas)card(topic,'공식 일정과 실제 검색 수요를 먼저 확인하세요.',null,null);
+  area.append(make('h3','앞으로 30일 공개 경제 일정 (BLS 수집 표본)'));
+  const events=upcoming(root.marketPersonalInput?.()||{});
+  if(!events.length)area.append(make('p','최근 수집된 유효 일정 후보 없음. 공식 일정 확인 필요.'));
+  for(const e of events)card(e.title,'발표 예정 '+new Date(e.start).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST · 조사 시작 제안 '+e.prepare,null,e);
+ }
+ if($('seasonmonth')){
+  $('seasonmonth').onchange=renderSeasonal;
+  $('seasonprivate').onchange=()=>{$('seasonprompt').textContent='';$('seasonstatus').textContent='';};
+  for(const e of ['trafficchange','radarchange'])document.addEventListener(e,renderSeasonal);
+  renderSeasonal();
+ }
  for(const e of ['trafficchange','navertrendchange'])document.addEventListener(e,render);
  render();
 })(typeof window!=='undefined'?window:globalThis);

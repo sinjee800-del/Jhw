@@ -24,9 +24,19 @@
    if(clicks>impressions)throw Error('같은 집계 기준의 클릭수는 노출수 이하로 입력하세요.');
    return {kind:'search',query:str(r.query,100),scope:r.scope,end:r.end,impressions,clicks};
   }
+  if(r.kind==='engagement'){
+   if(!dateOK(r.end)||r.end>=day(now))throw Error('완료된 7일 종료일을 확인하세요.');
+   const definition=str(r.definition,200);
+   const optional=v=>v===null||v===undefined||v===''?null:num(v);
+   const seconds=optional(r.seconds),visitors=optional(r.visitors),returning=optional(r.returning);
+   if(seconds!==null&&seconds>86400)throw Error('평균 체류시간은 초 단위로 입력하세요.');
+   if((visitors===null)!==(returning===null)||returning!==null&&returning>visitors)throw Error('같은 기간 전체·재방문 순방문자 수를 함께 입력하세요.');
+   if(seconds===null&&visitors===null)throw Error('확인한 지표를 하나 이상 입력하세요.');
+   return {kind:'engagement',end:r.end,definition,seconds,visitors,returning};
+  }
   throw Error('지원하지 않는 기록 유형');
  }
- const id=r=>r.kind==='refresh'?'r|'+r.url:'s|'+norm(r.query)+'|'+r.scope+'|'+r.end;
+ const id=r=>r.kind==='refresh'?'r|'+r.url:r.kind==='engagement'?'e|'+JSON.stringify([norm(r.definition),r.end]):'s|'+norm(r.query)+'|'+r.scope+'|'+r.end;
  function clean(d,now=Date.now()){
   if(!d||d.schema!==1||!Array.isArray(d.items)||d.items.length>3000)throw Error('운영 기록 형식 또는 최대 건수 오류');
   const items=d.items.map(r=>valid(r,now)),seen=new Set();
@@ -104,13 +114,33 @@
   const fmt=n=>n===null?'미확인':n.toFixed(2);
   return ['마켓 인사이트 검색 성과 기반 조사 V4.2','비공개 운영 참고용. 공개 원고에 개인 통계를 넣지 마세요.','검색어: '+r.query+' / 범위: '+r.scope,'최근 '+shift(r.end,-6)+' ~ '+r.end+' / 이전 '+shift(r.end,-13)+' ~ '+shift(r.end,-7)+' (KST, 각 7일)','노출 '+r.priorImpressions+' → '+r.impressions+' / 클릭 '+r.priorClicks+' → '+r.clicks+' / CTR '+fmt(r.priorCtr)+' → '+fmt(r.ctr)+'%','조사 후보: '+r.flags.join(', '),'기존 공개 RSS 제목 일치 후보 (전체 검사 아님):',...r.related.map(p=>p.title+' | '+p.url),'실제 검색 결과, 검색 의도, 경쟁 본문, 최신 공식 원문과 내 기존 글을 확인하세요. 감소는 순위·제목 문제의 증거가 아니며 증가는 전체 검색량 증가의 증거가 아닙니다. 동일 질문이면 기존 글의 실질적 개선을 우선 검토하고, 별개 질문과 검증된 근거가 있을 때만 신규 글을 추천하세요.'].join('\n');
  }
+ const QUALITY=['제목의 질문에 첫 문단에서 답변','공식 원문·발표일·기준일 확인','독자에게 필요한 조건·예외·실행 방법 설명','필요한 비교표·사례·이미지의 정확성 확인','모바일 문단·제목·이미지 가독성 확인','실제 관련 내부 링크 또는 관련 글 없음 확인','중복·과장·불필요한 분량·광고 클릭 유도 없음'];
+ function engagementCompare(records,definition,end,now=Date.now()){
+  if(!dateOK(end)||end>=day(now))throw Error('완료된 집계 종료일을 확인하세요.');
+  const key=norm(str(definition,200));
+  const find=e=>records.find(r=>r.kind==='engagement'&&norm(r.definition)===key&&r.end===e)||null;
+  const current=find(end),previous=find(shift(end,-7));
+  const rate=r=>r&&r.visitors!==null&&r.visitors>0?100*r.returning/r.visitors:null;
+  const currentRate=rate(current),previousRate=rate(previous);
+  const secondsDelta=current?.seconds!=null&&previous?.seconds!=null?current.seconds-previous.seconds:null;
+  const rateDelta=currentRate!==null&&previousRate!==null?currentRate-previousRate:null;
+  return {current,previous,currentRate,previousRate,secondsDelta,rateDelta};
+ }
+ function qualityReview(title,checks){
+  const topic=str(title,200);
+  if(!Array.isArray(checks)||checks.length!==QUALITY.length||checks.some(x=>typeof x!=='boolean'))throw Error('직접 검수 항목을 확인하세요.');
+  return {title:topic,confirmed:QUALITY.filter((_,i)=>checks[i]),pending:QUALITY.filter((_,i)=>!checks[i])};
+ }
+ function qualityBrief(r){
+  return ['마켓 인사이트 독자 중심 품질 검수 V4.3','대상: '+r.title,'직접 확인했다고 표시한 항목:',...r.confirmed.map(x=>'- '+x),'미확인 항목:',...r.pending.map(x=>'- '+x),'실제 원고와 공식 자료를 확인해 부족한 점을 수정하세요. 체크 여부는 사실 인증이 아닙니다. 체류시간·재방문은 콘텐츠 품질의 단독 증거가 아니며 분량 늘리기와 광고 클릭 유도를 피하세요.'].join('\n');
+ }
  function overview(records,posts,planner,performance,now=Date.now()){
   const due=refreshCandidates(posts,records,now).length;
   const open=planner.filter(p=>p.status!=='발행 완료').length;
   const pending=performance.filter(p=>[7,30,90].some(d=>Date.parse(p.published+':00+09:00')+d*DAY<=now&&!p.milestones?.[d])).length;
   return {due,open,pending,search:records.filter(r=>r.kind==='search').length};
  }
- if(typeof module==='object'&&module.exports){module.exports={valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview,opportunities,opportunityBrief};return;}
+ if(typeof module==='object'&&module.exports){module.exports={valid,clean,id,refreshCandidates,refreshBrief,competition,competitionBrief,searchCompare,overview,opportunities,opportunityBrief,engagementCompare,QUALITY,qualityReview,qualityBrief};return;}
  const $=id=>document.getElementById(id);if(!$('prorefreshform'))return;
  let data={schema:1,items:[]},storageOK=true;
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
@@ -140,12 +170,12 @@
    c.append(a,make('p',r.reason+' · '+r.state+' · 발행 '+(r.age===null?'미확인':r.age+'일 전')+' · 최근 검토 '+(r.last||'미기록')),b);list.append(c);
   }
   const records=$('prorecords');records.replaceChildren();
-  for(const r of [...data.items].reverse().slice(0,100)){
+  for(const r of [...data.items].filter(r=>r.kind!=='engagement').reverse().slice(0,100)){
    const c=make('article');c.append(make('p',r.kind==='refresh'?r.title+' · '+r.checked+' · '+r.state:r.query+' · '+r.scope+' · '+r.end+' · 노출 '+r.impressions+' / 클릭 '+r.clicks));
    const b=make('button','불러오기');b.type='button';b.onclick=()=>{if(r.kind==='refresh'){if($('protitle').value.trim()&&!confirm('현재 검토 입력을 교체할까요?'))return;choose(r);}else{if($('proquery').value.trim()&&!confirm('현재 검색 통계 입력을 교체할까요?'))return;$('proquery').value=r.query;$('proscope').value=r.scope;$('proend').value=r.end;$('proimpressions').value=r.impressions;$('proclicks').value=r.clicks;showSearch();}};
    const del=make('button','삭제');del.type='button';del.className='secondary';del.onclick=()=>{if(confirm('선택 기록을 삭제할까요?'))persist({schema:1,items:data.items.filter(x=>id(x)!==id(r))});};c.append(b,del);records.append(c);
   }
-  showSearch();showOpportunities();
+  showSearch();showOpportunities();showEngagement();
  }
  function refreshInput(){return valid({kind:'refresh',title:$('protitle').value,url:$('prourl').value.trim(),checked:$('prochecked').value,reason:$('proreason').value,state:$('prostate').value,note:$('pronote').value});}
  $('prorefreshform').onsubmit=e=>{e.preventDefault();try{upsert(refreshInput());}catch(err){msg(err.message);}};
@@ -182,6 +212,37 @@
   $('prooppend').value=day(Date.now()-DAY);
   for(const x of ['prooppscope','prooppend'])$(x).addEventListener('change',showOpportunities);
   $('proopplatest').onclick=()=>{const scope=$('prooppscope').value;const dates=data.items.filter(r=>r.kind==='search'&&r.scope===scope).map(r=>r.end).sort();if(dates.length)$('prooppend').value=dates[dates.length-1];showOpportunities();};
+ }
+ function showEngagement(){
+  const area=$('engresults');if(!area)return;area.replaceChildren();
+  const definition=$('engdefinition').value.trim(),end=$('engend').value;
+  if(definition&&dateOK(end))try{
+   const r=engagementCompare(data.items,definition,end);
+   for(const [label,p,rate] of [['이전 7일',r.previous,r.previousRate],['선택 7일',r.current,r.currentRate]]){
+    area.append(make('p',label+': '+(p?'평균 체류 '+fmt(p.seconds)+'초 · 재방문 순방문자 비율 '+fmt(rate)+(rate===null?'':'%')+' · 전체 순방문자 '+fmt(p.visitors)+'명':'동일 정의 기록 없음')));
+   }
+   area.append(make('p','체류시간 변화 '+(r.secondsDelta===null?'비교 보류':fmt(r.secondsDelta)+'초')+' · 재방문 비율 변화 '+(r.rateDelta===null?'비교 보류':fmt(r.rateDelta)+'%p')));
+   if(r.secondsDelta!==null&&r.secondsDelta<0)area.append(make('p','도입부 답변·모바일 가독성·유입 검색 의도를 점검하세요. 짧은 체류만으로 품질 저하를 단정하지 않습니다.'));
+   if(r.rateDelta!==null&&r.rateDelta<0)area.append(make('p','관련 콘텐츠 연결과 고정 시리즈의 독자 가치를 검토하세요. 방문자 구성 차이를 고려하세요.'));
+  }catch(e){area.append(make('p',e.message));}
+  const list=$('engrecords');list.replaceChildren();
+  for(const r of [...data.items].filter(x=>x.kind==='engagement').reverse().slice(0,100)){
+   const c=make('article');c.append(make('p',r.end+' · '+r.definition+' · 평균 '+fmt(r.seconds)+'초 · 재방문 '+fmt(r.returning)+' / '+fmt(r.visitors)+'명'));
+   const b=make('button','불러오기');b.type='button';b.onclick=()=>{if($('engdefinition').value.trim()&&!confirm('현재 입력을 교체할까요?'))return;$('engdefinition').value=r.definition;$('engend').value=r.end;$('engseconds').value=r.seconds??'';$('engvisitors').value=r.visitors??'';$('engreturning').value=r.returning??'';showEngagement();};
+   const del=make('button','삭제');del.type='button';del.className='secondary';del.onclick=()=>{if(confirm('선택 참여 기록을 삭제할까요?'))persist({schema:1,items:data.items.filter(x=>id(x)!==id(r))});};c.append(b,del);list.append(c);
+  }
+ }
+ if($('engform')){
+  $('engend').value=day(Date.now()-DAY);
+  $('engform').onsubmit=e=>{e.preventDefault();try{upsert(valid({kind:'engagement',definition:$('engdefinition').value,end:$('engend').value,seconds:$('engseconds').value,visitors:$('engvisitors').value,returning:$('engreturning').value}));$('engstatus').textContent=storageOK?'기록을 확인하세요.':'임시 모드: 통합 백업을 저장하세요.';}catch(err){$('engstatus').textContent=err.message;}};
+  for(const x of ['engdefinition','engend'])$(x).addEventListener('change',showEngagement);
+ }
+ if($('qualityform')){
+  const inputs=QUALITY.map(t=>{const l=make('label'),c=make('input');c.type='checkbox';l.append(c,document.createTextNode(' '+t));$('qualitychecks').append(l);return c;});
+  const clear=()=>{$('qualityprompt').textContent='';$('qualitystatus').textContent='';$('qualitycopy').disabled=true;};
+  $('qualityform').addEventListener('input',clear);
+  $('qualityform').onsubmit=e=>{e.preventDefault();clear();try{const r=qualityReview($('qualitytitle').value,inputs.map(x=>x.checked));$('qualitystatus').textContent='직접 확인 '+r.confirmed.length+' / '+QUALITY.length+' · 미확인 '+r.pending.length+'개 (품질 인증 아님)';$('qualityprompt').textContent=qualityBrief(r);$('qualitycopy').disabled=false;}catch(err){$('qualitystatus').textContent=err.message;}};
+  $('qualitycopy').onclick=async()=>{try{await navigator.clipboard.writeText($('qualityprompt').textContent);$('qualitystatus').textContent='검수 요청문 복사 완료';}catch{$('qualitystatus').textContent='요청문을 직접 복사하세요.';}};
  }
  $('prochecked').value=day(Date.now());$('proend').value=day(Date.now()-DAY);
  for(const e of ['plannerchange','performancechange','radarchange'])document.addEventListener(e,render);

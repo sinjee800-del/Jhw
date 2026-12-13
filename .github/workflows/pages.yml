@@ -50,6 +50,8 @@ jobs:
         with:
           path: .radar-history
           key: radar-public-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Collect public Market Insight blog titles
+        run: python blog_snapshot.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs

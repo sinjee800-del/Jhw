@@ -6,7 +6,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7fa;font:16px/1.6 system-ui,sans-serif}main{max-width:840px;margin:auto;padding:20px 16px 48px}h1,h2,h3{line-height:1.35}h1{font-size:clamp(25px,5vw,38px);margin:8px 0}h2{font-size:20px}h3{font-size:18px;margin:0}small,.muted{color:var(--muted)}.brand{color:var(--gold);font-size:12px;letter-spacing:2px;font-weight:700}section,article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}label{display:block;font-weight:650;margin:8px 0}textarea,input,select,button{font:inherit}textarea,input[type=file],select{width:100%;margin:4px 0 10px}textarea,select{padding:10px;border:1px solid var(--line);border-radius:8px;background:#101e32;color:#fff}button{background:var(--gold);color:#172336;border:0;border-radius:8px;font-weight:700;padding:10px 14px;cursor:pointer;min-height:44px}button.secondary{background:#263c57;color:#fff;border:1px solid var(--line)}button:disabled{opacity:.5}button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}.actions{display:flex;flex-wrap:wrap;gap:8px}.warning{color:#ffe0a4;white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--gold);overflow-wrap:anywhere}progress{width:100%;accent-color:var(--gold);height:10px}article p{margin:6px 0}article ul{padding-left:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}#status{white-space:pre-wrap;overflow-wrap:anywhere}.score{color:var(--gold);font-weight:700}footer{margin-top:22px;color:var(--muted);font-size:13px}
 input[type=text],input[type=number],input[type=datetime-local],input[type=date]{width:100%;margin:4px 0 10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#101e32;color:#fff;min-height:44px}#postanalysis h3{margin-top:16px}#postanalysis progress{margin-bottom:8px}
 </style></head><body><main>
-<div class="brand">MARKET INSIGHT · LITE V3.0</div><h1>오늘의 키워드 레이더</h1><p class="muted">Streamlit이나 네이버 API 없이 공개 경제자료 스냅샷을 확인하고 글감을 기획해요.</p>
+<div class="brand">MARKET INSIGHT · LITE V3.1</div><h1>오늘의 키워드 레이더</h1><p class="muted">Streamlit이나 네이버 API 없이 공개 경제자료 스냅샷을 확인하고 글감을 기획해요.</p>
 <nav class="actions" aria-label="빠른 이동"><a href="#radarstart">이슈 찾기</a><a href="#planner">글감 보관함</a><a href="#performance">성과 분석</a></nav>
 <section id="radarstart"><h2>1. 데이터 불러오기</h2><div class="actions"><button id="refresh">공개 자료 새로고침</button><button class="secondary" id="demo">예제 체험</button></div>
 <label for="file">또는 GitHub Actions의 snapshot.json 선택</label><input id="file" type="file" accept=".json,application/json"><p id="status" role="status">공개 자료를 불러오는 중입니다.</p><p class="warning" id="warnings"></p><a href="https://github.com/sinjee800-del/Jhw/actions" target="_blank" rel="noopener noreferrer">자동 수집 기록 확인</a></section>
@@ -18,7 +18,7 @@ input[type=text],input[type=number],input[type=datetime-local],input[type=date]{
 <a href="https://www.newsis.com/RSS/" target="_blank" rel="noopener noreferrer">뉴시스 RSS</a>
 <a href="https://www.korea.kr/" target="_blank" rel="noopener noreferrer">정책브리핑</a>
 </div><label for="manualtopic">직접 발견한 글감</label><textarea id="manualtopic" rows="2" maxlength="200" placeholder="주제 또는 기사 제목"></textarea><label for="manualurl">원문 주소 (선택)</label><textarea id="manualurl" rows="2" maxlength="2000" placeholder="https://..."></textarea><button id="manualplan">직접 입력 글감으로 기획문 만들기</button><p id="manualstatus" role="status"></p><pre id="manualprompt"></pre><button id="manualcopy" class="secondary" disabled>직접 입력 기획문 복사</button> <button id="manualstash" class="secondary">직접 입력 글감 보관</button></section>
-<section><h2>2. 기존 글 중복 검사</h2><label for="existing">이미 작성한 주제나 글 제목 (한 줄에 하나)</label><textarea id="existing" rows="4" placeholder="국민연금 인상&#10;달러 환율 전망"></textarea><label><input type="checkbox" id="exclude" checked> 중복 의심 글감 숨기기</label><small>입력은 이 브라우저 화면에서만 처리됩니다. 서버나 GitHub로 전송하지 않습니다.</small></section>
+<section><h2>2. 기존 글 중복 검사</h2><div id="blogstatus" role="status">최근 공개 블로그 글 조회 중</div><label><input type="checkbox" id="blogexclude" checked> 공개 RSS 최근 글도 중복 검사에 반영</label><details><summary>마켓 인사이트 최근 공개 글</summary><div id="blogposts"></div></details><label for="existing">이미 작성한 주제나 글 제목 (한 줄에 하나)</label><textarea id="existing" rows="4" placeholder="국민연금 인상&#10;달러 환율 전망"></textarea><label><input type="checkbox" id="exclude" checked> 중복 의심 글감 숨기기</label><small>입력은 이 브라우저 화면에서만 처리됩니다. 서버나 GitHub로 전송하지 않습니다.</small></section>
 <section><h2>3. 추천 글감 TOP 5</h2><p class="muted">뉴스 기반 기획점수이며 검색량이나 예상 조회수가 아닙니다.</p><div id="results" aria-live="polite"></div></section>
 <section><h2>키워드 변화 기록</h2><p class="muted">성공한 공개 RSS 수집의 관측값을 최대 7일간 기록합니다. 실제 네이버 검색량이 아닙니다.</p><label for="historykeyword">관찰 키워드</label><select id="historykeyword"></select><label for="historyrange">조회 기간</label><select id="historyrange"><option value="24">최근 24시간</option><option value="168">최근 7일</option></select><p id="historystatus" role="status"></p><div id="historychart"></div><small>기록에 없는 키워드는 0건이 아닌 미관측으로 처리합니다. 출처 구성과 수집 성공 여부가 달라지면 단순 비교에 주의하세요.</small></section>
 <section><h2>4. 원고 기획문 만들기</h2><label for="topic">작성할 글감</label><select id="topic"><option>먼저 자료를 불러오세요.</option></select><label for="chapters">챕터 수</label><select id="chapters"><option>4</option><option>6</option><option>8</option><option selected>10</option></select><label for="facts">원문 확인 메모 (선택)</label><textarea id="facts" rows="3" placeholder="확인한 수치, 발표일, 사건일 등"></textarea>
@@ -40,14 +40,14 @@ const count=v=>Number.isInteger(v)&&v>=0&&v<=1000000?v:0;
 const score=v=>Math.min(100,count(v));
 const link=v=>{try{const u=new URL(v);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}};
 const kst=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'} )+' KST':'시각 미확인'};
-let snapshot=null,picks=[],example=false,request=0;
+let snapshot=null,picks=[],example=false,request=0,blogPosts=[];
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function parse(data){
  if(!data||data.schema!==1||!Array.isArray(data.candidates)||!Number.isFinite(Date.parse(data.collected_at)))throw Error('지원하지 않는 스냅샷 형식입니다.');
  return {collected_at:data.collected_at,sample_size:count(data.sample_size),recent_sample_size:count(data.recent_sample_size),errors:Array.isArray(data.errors)?data.errors.slice(0,20).map(x=>str(x)):[],candidates:data.candidates.slice(0,100).filter(x=>x&&typeof x.keyword==='string'&&norm(x.keyword)).map(x=>({keyword:str(x.keyword,100),score:score(x.score),recent:count(x.recent),total:count(x.total),hosts:count(x.hosts),articles:Array.isArray(x.articles)?x.articles.slice(0,10).filter(a=>a&&typeof a.title==='string').map(a=>({title:str(a.title),url:link(a.url),date:str(a.date,80)})):[]}))};
 }
 function load(data,demo=false){snapshot=parse(data);example=demo;$('facts').value='';render();}
-function duplicates(k){const key=norm(k);return [...$('existing').value.split(/\n/),...(window.marketPlanner?.publishedTitles()||[])].map(norm).filter(Boolean).some(x=>key.length>=2&&(x.includes(key)||(x.length>=3&&key.includes(x))));}
+function duplicates(k){const key=norm(k);return [...$('existing').value.split(/\n/),...(window.marketPlanner?.publishedTitles()||[]),...($('blogexclude').checked?blogPosts.map(p=>p.title):[])].map(norm).filter(Boolean).some(x=>key.length>=2&&(x.includes(key)||(x.length>=3&&key.includes(x))));}
 function render(){
  const area=$('results');area.replaceChildren();const previous=$('topic').value;$('topic').replaceChildren();picks=[];
  if(!snapshot){area.append(el('p','불러온 자료가 없습니다.'));updatePrompt();return;}
@@ -61,7 +61,7 @@ function render(){
   picks.push(r);if(picks.length===5)break;
  }
  if(!picks.length)area.append(el('p','조건에 맞는 글감이 없습니다. 중복 조건이나 자료 최신성을 확인하세요.'));
- picks.forEach((r,i)=>{const a=el('article');a.append(el('h3',(i+1)+'위 · '+r.keyword),el('p',r.priority+'점','score'));const p=el('progress');p.max=100;p.value=r.priority;a.append(p,el('p','최근 6시간 '+r.recent+'건 · 48시간 '+r.total+'건 · 출처 도메인 '+r.hosts+'개','muted'));if(r.duplicate)a.append(el('p','기존 글 중복 의심','warning'));const ul=el('ul');r.articles.forEach(src=>{const li=el('li',src.title+' · '+kst(src.date));if(!example&&src.url){const l=el('a',' 원문');l.href=src.url;l.target='_blank';l.rel='noopener noreferrer';li.append(l)}ul.append(li)});a.append(ul);if(!example){const save=el('button','글감 보관함에 추가');save.type='button';save.onclick=()=>window.marketPlanner?.addTopic(r.keyword,r.articles.find(x=>x.url)?.url||'');a.append(save);}area.append(a);const opt=el('option',r.keyword);opt.value=r.keyword;$('topic').append(opt)});
+ picks.forEach((r,i)=>{const a=el('article');a.append(el('h3',(i+1)+'위 · '+r.keyword),el('p',r.priority+'점','score'));const p=el('progress');p.max=100;p.value=r.priority;a.append(p,el('p','최근 6시간 '+r.recent+'건 · 48시간 '+r.total+'건 · 출처 도메인 '+r.hosts+'개','muted'));if(r.duplicate)a.append(el('p','기존 글 중복 의심','warning'));const ul=el('ul');r.articles.forEach(src=>{const li=el('li',src.title+' · '+kst(src.date));if(!example&&src.url){const l=el('a',' 원문');l.href=src.url;l.target='_blank';l.rel='noopener noreferrer';li.append(l)}ul.append(li)});a.append(ul);const related=relatedPosts(r.keyword);if(related.length){const d=el('details');d.append(el('summary','관련 기존 글 '+related.length+'개'));for(const p of related){const l=el('a',p.title);l.href=p.url;l.target='_blank';l.rel='noopener noreferrer';const line=el('p');line.append(l);d.append(line);}a.append(d);}if(!example){const save=el('button','글감 보관함에 추가');save.type='button';save.onclick=()=>window.marketPlanner?.addTopic(r.keyword,r.articles.find(x=>x.url)?.url||'');a.append(save);}area.append(a);const opt=el('option',r.keyword);opt.value=r.keyword;$('topic').append(opt)});
  if(picks.some(p=>p.keyword===previous))$('topic').value=previous;
  if($('topic').value!==previous)$('facts').value='';
  updatePrompt();
@@ -70,7 +70,7 @@ function updatePrompt(){
  const r=picks.find(x=>x.keyword===$('topic').value);const valid=!!r&&!example;$('copy').disabled=!valid;$('save').disabled=!valid;
  if(!r){$('prompt').textContent='';return;}
  const sources=example?'가상 예제이므로 실제 출처 없음. 실제 자료로 다시 조사해야 함.':r.articles.map(a=>'- '+a.title+' | '+kst(a.date)+' | '+a.url).join('\n');
- $('prompt').textContent=['마켓 인사이트 블로그 원고 작성 요청','주제: '+r.keyword,'수집 기준: '+kst(snapshot.collected_at),'챕터 수: '+$('chapters').value,'수집 자료는 원문 미검증 표본입니다. 최신 공식 자료와 실제 사건일을 교차 확인하세요. 확인되지 않은 수치·검색량은 만들지 마세요.','검색형·홈피드형·통합형 제목, 자연스러운 해요체, 비교표·Q&A·해시태그, 각 챕터별 별도 이미지와 네이비·골드 대표이미지 기획을 포함하세요. 내부 링크는 확인된 내 블로그 글만 사용하세요.','확인 메모: '+($('facts').value.trim()||'없음'),'출처 후보:',sources].join('\n');
+ $('prompt').textContent=['마켓 인사이트 블로그 원고 작성 요청','주제: '+r.keyword,'수집 기준: '+kst(snapshot.collected_at),'챕터 수: '+$('chapters').value,'수집 자료는 원문 미검증 표본입니다. 최신 공식 자료와 실제 사건일을 교차 확인하세요. 확인되지 않은 수치·검색량은 만들지 마세요.','검색형·홈피드형·통합형 제목, 자연스러운 해요체, 비교표·Q&A·해시태그, 각 챕터별 별도 이미지와 네이비·골드 대표이미지 기획을 포함하세요. 내부 링크는 확인된 내 블로그 글만 사용하세요.','확인 메모: '+($('facts').value.trim()||'없음'),'출처 후보:',sources,'관련 내 블로그 글 후보 (내용 확인 후 사용):',...(example?[]:relatedPosts(r.keyword).map(p=>p.title+' | '+p.url))].join('\n');
 }
 async function refresh(){const ticket=++request;try{$('status').textContent='공개 스냅샷 확인 중';const res=await fetch('./snapshot.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);const body=await res.text();if(body.length>2000000)throw Error('파일 크기 제한');if(ticket===request)load(JSON.parse(body));}catch(e){if(ticket!==request)return;snapshot=null;render();$('status').textContent='게시된 공개 스냅샷을 읽지 못했습니다. GitHub Actions 결과를 직접 불러오거나 예제 체험을 선택하세요.';$('warnings').textContent='';}}
 $('manualstash').onclick=()=>{const title=$('manualtopic').value.trim();if(!title){$('manualstatus').textContent='주제를 입력하세요.';return;}window.marketPlanner?.addTopic(title,$('manualurl').value.trim());};
@@ -143,5 +143,25 @@ function renderHistory(){
 }
 $('historykeyword').onchange=renderHistory;$('historyrange').onchange=renderHistory;
 $('refresh').addEventListener('click',loadHistory);
-refresh();loadHistory();
+function relatedPosts(k){
+ const n=norm(k);
+ return n.length>=2?blogPosts.filter(p=>{const t=norm(p.title);return t.includes(n)||(t.length>=3&&n.includes(t));}).slice(0,5):[];
+}
+async function loadBlog(){
+ try{
+ const res=await fetch('./blog_posts.json',{cache:'no-store'});
+ if(!res.ok)throw Error('no feed');
+ const raw=await res.text();if(raw.length>500000)throw Error('size');
+ const data=JSON.parse(raw);
+ if(data.schema!==1||data.blog_id!=='jhw93_'||!Array.isArray(data.posts)||!Number.isFinite(Date.parse(data.collected_at)))throw Error('schema');
+ blogPosts=data.posts.slice(0,50).filter(p=>p&&typeof p.title==='string'&&typeof p.url==='string'&&/^https:\/\/blog\.naver\.com\/jhw93_\/[0-9]{1,20}$/.test(p.url)).map(p=>({title:str(p.title,300),url:p.url,date:p.date}));
+ const age=(Date.now()-Date.parse(data.collected_at))/3600000;
+ $('blogstatus').textContent='공개 RSS '+blogPosts.length+'개 · '+kst(data.collected_at)+(data.status!=='ok'?' · 조회 실패 또는 빈 RSS: 수동 입력 사용':age>6?' · 오래된 자료: 최신 글 직접 확인':'');
+ const area=$('blogposts');area.replaceChildren();
+ for(const p of blogPosts){const row=el('article');const a=el('a',p.title);a.href=p.url;a.target='_blank';a.rel='noopener noreferrer';row.append(a,el('p',p.date?kst(p.date):'발행일 미확인','muted'));area.append(row);}
+ }catch(e){blogPosts=[];$('blogposts').replaceChildren();$('blogstatus').textContent='공개 RSS 자료를 불러오지 못했습니다. 직접 입력 및 발행 완료 기록으로 검사하세요.';}
+ render();
+}
+$('blogexclude').onchange=render;$('refresh').addEventListener('click',loadBlog);
+refresh();loadHistory();loadBlog();
 </script><script src="./planner.js" defer></script><script src="./performance.js" defer></script></main></body></html>

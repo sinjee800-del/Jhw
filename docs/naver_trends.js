@@ -49,7 +49,8 @@
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
  const fmt=n=>n===null?'미확인':n.toFixed(2);
  let result=null;
- function clear(){result=null;$('navertrendresults').replaceChildren();$('navertrendcopy').disabled=true;$('navertrendprompt').textContent='';$('navertrendstatus').textContent='';}
+ root.marketNaverTrends={current:()=>result};
+ function clear(){result=null;$('navertrendresults').replaceChildren();$('navertrendcopy').disabled=true;$('navertrendprompt').textContent='';$('navertrendstatus').textContent='';document.dispatchEvent(new Event('navertrendchange'));}
  function render(d){
   clear();if(!$('navertrendconfirm').checked)throw Error('동일한 한 번의 조회 조건에서 나온 자료인지 확인하세요.');
   const r=analyze(d);result=r;
@@ -60,7 +61,7 @@
    c.append(make('p',g.delta===null?'비교 보류: 7일 모두 입력 필요':'변화 '+fmt(g.delta)+' 지수 포인트'+(g.relativeChange===null?' · 이전 평균 0, 증감률 계산 불가':' · 상대지수 증감 '+fmt(g.relativeChange)+'%')));
    const b=make('button','관련 뉴스 검색');b.type='button';b.onclick=()=>root.marketSourceSearch?.setKeyword(g.title);c.append(b);area.append(c);
   }
-  $('navertrendcopy').disabled=false;
+  $('navertrendcopy').disabled=false;document.dispatchEvent(new Event('navertrendchange'));
  }
  $('navertrendform').onsubmit=e=>{e.preventDefault();try{render(manual($('navertrendstart').value,$('navertrendend').value,$('navertrendtext').value));}catch(err){$('navertrendstatus').textContent=err.message;}};
  $('navertrendjson').onchange=async e=>{const f=e.target.files[0];if(!f)return;clear();try{if(f.size>1000000)throw Error('JSON 최대 1MB');render(JSON.parse(await f.text()));}catch(err){$('navertrendstatus').textContent=err.message;}finally{e.target.value='';}};

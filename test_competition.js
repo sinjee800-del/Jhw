@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {analyze,prompt}=require('./docs/competition.js');
+const r=analyze('금리',['금리 인상 이유','금리 인상 이유!','금리 전망','금리 비교','금리 일정','금리 신청 조건','환율 전망']);
+assert.equal(r.sample,6);
+assert.equal(r.matched,5);
+assert.equal(r.sufficient,true);
+assert.equal(r.angles.find(x=>x.label==='원인·배경').count,1);
+assert.equal(r.angles.find(x=>x.label==='원인·배경').share,20);
+assert.ok(r.unseen.includes('생활 영향'));
+assert.ok(prompt(r).includes('본문 누락'));
+assert.deepEqual(analyze('금리',['금리 전망']).unseen,[]);
+assert.equal(analyze('금리',['환율 전망']).matched,0);
+assert.equal(prompt(analyze('금리',[])),'');
+assert.throws(()=>analyze('금',[]));
+assert.equal(analyze('금리',Array.from({length:150},(_,i)=>'금리 '+i)).sample,100);
+console.log('Competition tests passed');

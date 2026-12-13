@@ -1,0 +1,59 @@
+name: JHW LOG Blogger connection test
+on:
+  workflow_dispatch:
+    inputs:
+      create_draft:
+        description: 'Create one unpublished test draft'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  blogger:
+    runs-on: ubuntu-latest
+    environment: blogger-test
+    steps:
+      - name: Verify connection and optionally create a draft
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          CREATE_DRAFT: ${{ inputs.create_draft }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request, urllib.error, sys
+          names = ('BLOGGER_CLIENT_ID', 'BLOGGER_CLIENT_SECRET', 'BLOGGER_REFRESH_TOKEN')
+          missing = [name for name in names if not os.environ.get(name)]
+          if missing:
+              sys.exit('Missing environment secrets: ' + ', '.join(missing))
+          def request(stage, url, data=None, headers=None):
+              try:
+                  req = urllib.request.Request(url, data=data, headers=headers or {})
+                  with urllib.request.urlopen(req, timeout=30) as res:
+                      return json.load(res)
+              except urllib.error.HTTPError as exc:
+                  sys.exit(f'{stage}: HTTP {exc.code}; check authorization and configuration')
+              except (OSError, ValueError):
+                  sys.exit(f'{stage}: network or response error')
+          data = urllib.parse.urlencode({
+              'client_id': os.environ[names[0]],
+              'client_secret': os.environ[names[1]],
+              'refresh_token': os.environ[names[2]],
+              'grant_type': 'refresh_token'
+          }).encode()
+          token = request('OAuth refresh', 'https://oauth2.googleapis.com/token', data)['access_token']
+          headers = {'Authorization': 'Bearer ' + token}
+          base = 'https://www.googleapis.com/blogger/v3'
+          url = 'https://jhwlog0821.blogspot.com/'
+          blog = request('Blog lookup', base + '/blogs/byurl?' + urllib.parse.urlencode({'url':url}), headers=headers)
+          if urllib.parse.urlsplit(blog.get('url','')).hostname != urllib.parse.urlsplit(url).hostname:
+              sys.exit('Unexpected blog URL')
+          blog_id = str(blog['id'])
+          if not blog_id.isdigit():
+              sys.exit('Unexpected blog ID')
+          print('Blogger connection succeeded.')
+          if os.environ.get('CREATE_DRAFT','').lower() == 'true':
+              payload = json.dumps({'title':'JHW LOG connection test', 'content':'<p>Unpublished connection test. Safe to delete.</p>'}).encode()
+              result = request('Draft insert', base + '/blogs/' + blog_id + '/posts?isDraft=true', payload, {**headers, 'Content-Type':'application/json'})
+              print('Unpublished test draft created.')
+          PY

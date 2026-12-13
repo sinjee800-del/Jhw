@@ -33,7 +33,25 @@
   for(const r of rows){if(r.date>=today)continue;const k=r.date.slice(0,7);if(!map.has(k))map.set(k,[]);map.get(k).push(r);}
   return [...map].sort((a,b)=>b[0].localeCompare(a[0])).map(([month,rs])=>({month,total:cents(rs)/100,n:rs.length}));
  }
- const api={validate,clean,summarize,monthly,day};
+ function insights(rows,goal,asof=Date.now()){
+  const DAY=86400000,today=day(asof),month=today.slice(0,7);
+  function period(offset,days){
+   const start=day(asof-(offset+days)*DAY),end=day(asof-(offset+1)*DAY);
+   const selected=rows.filter(r=>r.date>=start&&r.date<=end);
+   const paired=selected.filter(r=>r.views!==null),v=paired.reduce((s,r)=>s+r.views,0);
+   return {start,end,days,recorded:selected.length,paired:paired.length,revenue:cents(selected)/100,views:v,rpm:v>0?cents(paired)/100/v*1000:null};
+  }
+  const recent=period(0,7),previous=period(7,7),last30=period(0,30);
+  const comparable=recent.recorded===7&&previous.recorded===7;
+  const delta=comparable?Math.round((recent.revenue-previous.revenue)*100)/100:null;
+  const change=comparable&&previous.revenue>0?delta/previous.revenue*100:null;
+  const monthData=summarize(rows,month,goal,asof),remainingDays=monthData.days-monthData.elapsed;
+  const dailyGoal=goal>0&&monthData.recorded===monthData.elapsed&&remainingDays>0?monthData.remaining/remainingDays:null;
+  // A fixed-rate arithmetic scenario, never a forecast. Require a complete 30-day paired sample.
+  const scenario=goal>0&&last30.recorded===30&&last30.paired===30&&last30.rpm>0?Math.ceil(goal/last30.rpm*1000):null;
+  return {recent,previous,last30,comparable,delta,change,month,remainingDays,dailyGoal,scenario};
+ }
+ const api={validate,clean,summarize,monthly,day,insights};
  if(typeof module==='object'&&module.exports){module.exports=api;return;}
  const $=id=>document.getElementById(id);if(!$('revform'))return;
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
@@ -50,6 +68,18 @@
    if(s.progress!==null){area.append(make('p','월 목표 '+fmt(data.goal)+'원 · 달성률 '+fmt(s.progress)+'% · 남은 금액 '+fmt(s.remaining)+'원'));const bar=make('progress');bar.max=100;bar.value=Math.min(100,s.progress);area.append(bar);}
    if(s.recorded<s.elapsed)area.append(make('p','미입력 날짜가 있어 실제 월 수익 합계와 다를 수 있습니다.'));
   }catch(e){area.append(make('p',e.message));}
+  const insight=$('revinsights');
+  if(insight){
+   insight.replaceChildren();
+   const x=insights(data.rows,data.goal);
+   for(const [label,p] of [['이전 7일',x.previous],['최근 7일',x.recent],['최근 30일',x.last30]]){
+    insight.append(make('h3',label+' ('+p.start+' ~ '+p.end+')'),make('p','기록 수익 '+fmt(p.revenue)+'원 · '+p.recorded+'/'+p.days+'일 기록'),make('p','동일 날짜 조회수·수익 '+p.paired+'/'+p.days+'일 · 조회수 1,000회당 '+(p.rpm===null?'계산 불가':fmt(p.rpm)+'원')));
+   }
+   insight.append(make('p',x.comparable?'7일 수익 차이 '+fmt(x.delta)+'원'+(x.change===null?' · 이전 수익 0원으로 증감률 미산출':' · 증감률 '+fmt(x.change)+'%'):'7일 비교 보류: 두 기간 모두 일별 수익 기록이 필요합니다.'));
+   insight.append(make('p',x.dailyGoal===null?'이번 달 남은 하루 목표 계산 보류: 완료 날짜의 수익 기록과 양수 목표가 필요합니다.':'이번 달 목표 달성에 필요한 남은 일평균 '+fmt(x.dailyGoal)+'원 ('+x.remainingDays+'일, 오늘 포함)'));
+   insight.append(make('p',x.scenario===null?'월 목표 조회수 환산 보류: 최근 30일 수익·조회수 전체 기록과 양수 수익률이 필요합니다.':'최근 30일의 조회수당 수익률이 동일하다는 가정에서 월 목표에 필요한 조회수 약 '+fmt(x.scenario)+'회'));
+   insight.append(make('small','목표 환산은 고정 수익률을 가정한 산술 예시이며 예상 수익이나 광고 클릭 수가 아닙니다. 광고 단가와 수익률은 변동합니다.'));
+  }
   const hist=$('revhistory');hist.replaceChildren();const ms=monthly(data.rows).slice(0,12),peak=Math.max(1,...ms.map(r=>r.total));
   if(!ms.length)hist.append(make('p','아직 수익 기록이 없습니다.'));
   for(const r of ms){hist.append(make('p',r.month+' · '+fmt(r.total)+'원 · '+r.n+'일 기록'));const bar=make('progress');bar.max=peak;bar.value=r.total;hist.append(bar);}

@@ -32,7 +32,33 @@
    '보관함 제목 일치 후보:',...p.stored.map(r=>'- '+r.title+' | '+r.status),
    '실제 발행된 관련 글만 자연스럽게 내부 링크로 연결하세요. 아직 없는 글의 URL을 생성하지 마세요. 광고 클릭을 유도하지 말고 실제 7/30/90일 성과와 집계 기준을 확인해 후속 개선을 제안하세요.'].join('\n');
  }
- if(typeof module==='object'&&module.exports){module.exports={SERIES,plan,brief};return;}
+ const CATEGORIES=[
+  {name:'생활경제',series:[0,6,7]},
+  {name:'금융·시장',series:[0,6]},
+  {name:'산업·기업',series:[1,2]},
+  {name:'고용·정책',series:[1,4,7]},
+  {name:'사회 이슈',series:[3,5]},
+  {name:'기타',series:[]}
+ ];
+ const DAY=86400000;
+ function median(values){if(!values.length)return null;const a=[...values].sort((x,y)=>x-y),i=Math.floor(a.length/2);return a.length%2?a[i]:(a[i-1]+a[i])/2;}
+ function portfolio(records=[],now=Date.now()){
+  const valid=records.filter(r=>r&&typeof r.published==='string'&&CATEGORIES.some(c=>c.name===r.category)&&Number.isSafeInteger(r.views)&&r.views>=0).map(r=>({...r,time:Date.parse(r.published+':00+09:00')})).filter(r=>Number.isFinite(r.time)&&r.time+DAY<=now);
+  const recent=valid.filter(r=>r.time>=now-90*DAY),mature=valid.filter(r=>r.time>=now-365*DAY&&r.time+90*DAY<=now);
+  const groups=CATEGORIES.map(c=>{
+   const a=recent.filter(r=>r.category===c.name),e=mature.filter(r=>r.category===c.name);
+   const paired=e.filter(r=>r.milestones?.[30]&&r.milestones?.[90]&&Number.isSafeInteger(r.milestones[30].views)&&Number.isSafeInteger(r.milestones[90].views)&&r.milestones[90].views>=r.milestones[30].views);
+   const searched=paired.filter(r=>Number.isSafeInteger(r.milestones[30].search)&&Number.isSafeInteger(r.milestones[90].search)&&r.milestones[90].search>=r.milestones[30].search);
+   const examples=searched.filter(r=>r.milestones[90].search>r.milestones[30].search).map(r=>({title:r.title,published:r.published,search:r.milestones[90].search-r.milestones[30].search})).sort((x,y)=>y.search-x.search||x.title.localeCompare(y.title,'ko')).slice(0,3);
+   return {name:c.name,series:c.series,recorded:a.length,share:recent.length?100*a.length/recent.length:null,firstMedian:median(a.map(r=>r.views)),eligible:e.length,paired:paired.length,lateMedian:median(paired.map(r=>r.milestones[90].views-r.milestones[30].views)),searchN:searched.length,searchMedian:median(searched.map(r=>r.milestones[90].search-r.milestones[30].search)),examples};
+  });
+  return {recentN:recent.length,matureN:mature.length,groups};
+ }
+ function portfolioBrief(g){
+  const f=v=>v===null?'미확인':String(Math.round(v*100)/100);
+  return ['마켓 인사이트 분야별 콘텐츠 전문성 조사 V4.4','비공개 성과 참고용. 공개 원고에 개인 통계를 넣지 마세요.','분야: '+g.name,'최근 90일 첫 24시간 기록 '+g.recorded+'개 / 기록 비중 '+f(g.share)+'% / 조회수 중앙값 '+f(g.firstMedian),'최근 365일 발행·90일 완료 '+g.eligible+'개 / 30·90일 양쪽 기록 '+g.paired+'개 / 31~90일 추가 조회 중앙값 '+f(g.lateMedian),'양쪽 검색 유입 기록 '+g.searchN+'개 / 추가 검색 유입 중앙값 '+f(g.searchMedian),...g.examples.map(r=>'실제 추가 검색 유입 관측: '+r.title+' | '+r.search+'회'),'검토할 시리즈 (수요 미검증): '+g.series.map(i=>SERIES[i].name).join(', '),'실제 기존 글의 본문·공식 원문·독자 질문을 조사해 중심 글과 서로 다른 세부 글을 설계하세요. 내용이 겹치면 기존 글 갱신을 우선 검토하세요. 기록이 적은 분야를 수요 부족 또는 전문성 부족으로 단정하지 말고 검색 데이터와 실제 독자 효용을 검증하세요. 분야별 조회수를 순위나 수익 예측으로 바꾸지 마세요.'].join('\n');
+ }
+ if(typeof module==='object'&&module.exports){module.exports={SERIES,plan,brief,portfolio,portfolioBrief};return;}
  const $=id=>document.getElementById(id);if(!$('seriesform'))return;
  const make=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e;};
  let generated='';
@@ -56,5 +82,19 @@
   generated=brief(p);$('seriesprompt').textContent=generated;$('seriescopy').disabled=false;$('seriesstatus').textContent='조사 후보를 생성했습니다. 실제 검색 수요·중복·원문을 확인하세요.';
  }catch(err){$('seriesstatus').textContent=err.message;}};
  $('seriescopy').onclick=async()=>{if(!generated)return;try{await navigator.clipboard.writeText(generated);$('seriesstatus').textContent='조사 요청문 복사 완료';}catch{$('seriesstatus').textContent='아래 요청문을 직접 복사하세요.';}};
+ function renderPortfolio(){
+  const area=$('portfolioresults');if(!area)return;area.replaceChildren();$('portfolioprompt').textContent='';$('portfoliostatus').textContent='';
+  const f=portfolio(root.marketPerformance?.backupAdapter?.read()?.posts||[]);
+  const fmt=n=>n===null?'미확인':n.toLocaleString('ko-KR',{maximumFractionDigits:1});
+  area.append(make('p','최근 90일 첫 24시간 기록 '+f.recentN+'개 · 최근 365일 발행·90일 완료 '+f.matureN+'개'));
+  for(const g of f.groups){
+   const c=make('article');c.append(make('h3',g.name),make('p','최근 90일 성과 기록 '+g.recorded+'개 · 기록 비중 '+fmt(g.share)+(g.share===null?'':'%')+' · 첫 24시간 중앙값 '+fmt(g.firstMedian)+'회'),make('p','31~90일 추가 조회 중앙값 '+fmt(g.lateMedian)+'회 · 양쪽 기록 '+g.paired+'/'+g.eligible+'개'+(g.paired<5?' (표본 부족)':'')),make('p','31~90일 추가 검색 유입 중앙값 '+fmt(g.searchMedian)+'회 · '+g.searchN+'개 기록'));
+   for(const r of g.examples)c.append(make('p','실제 추가 검색 유입: '+r.title+' · '+r.search+'회'));
+   for(const i of g.series){const b=make('button',SERIES[i].name+' 기획');b.type='button';b.className='secondary';b.onclick=()=>{if($('seriestopic').value.trim()&&!confirm('현재 시리즈 입력을 교체할까요?'))return;$('serieskind').value=String(i);$('serieskind').onchange();$('seriesform').scrollIntoView({block:'start'});};c.append(b);}
+   const b=make('button','분야별 조사 요청문 복사');b.type='button';b.onclick=async()=>{const t=portfolioBrief(g);$('portfolioprompt').textContent=t;try{await navigator.clipboard.writeText(t);$('portfoliostatus').textContent='비공개 조사 요청문 복사 완료';}catch{$('portfoliostatus').textContent='아래 요청문을 직접 복사하세요.';}};c.append(b);area.append(c);
+  }
+ }
  for(const e of ['plannerchange','radarchange'])document.addEventListener(e,clear);
+ document.addEventListener('performancechange',renderPortfolio);
+ renderPortfolio();
 })(typeof window!=='undefined'?window:globalThis);

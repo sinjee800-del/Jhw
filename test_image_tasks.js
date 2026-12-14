@@ -20,3 +20,9 @@ assert.throws(()=>clean({schema:1,projects:[p,p]}));
 assert.equal(clean({schema:1,projects:[p]}).length,1);
 assert.throws(()=>validate({...p,tasks:p.tasks.slice(1)}));
 console.log('Image task tests passed');
+
+assert.ok(prompt(p,0).includes('사실에 근거한 호기심'));
+assert.ok(prompt(p,1).includes('CHAPTER 01 — 금리 결정 배경'));
+assert.ok(prompt(p,10).includes('CHAPTER 10'));
+assert.ok(prompt(p,1).includes('독창적인 구도'));
+assert.ok(prompt(p,1).includes('가짜 증거물'));

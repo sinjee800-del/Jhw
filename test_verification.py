@@ -20,6 +20,8 @@ class VerificationTests(unittest.TestCase):
         self.assertNotIn('다른 글',s)
         self.assertIn('발행본 아님',s)
         self.assertIn('0/5',s)
+        self.assertIn('가로형/Markdown 표 대신 세로형',s)
+        self.assertIn('독창적인 구도',s)
     def test_chapters(self):
         s=worksheet('금리','확인 메모',[],{x:True for x in CHECKS},10)
         self.assertEqual(s.count('### CHAPTER '),10)

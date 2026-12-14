@@ -16,8 +16,10 @@ assert.throws(()=>build({...opts,topic:''}));
 assert.ok(build({topic:'환율'}).includes('직접 조사 필요'));
 console.log('Writing brief tests passed');
 
-assert.ok(b.includes('V4.7'));
+assert.ok(b.includes('V4.8'));
 assert.ok(b.includes('가로형/Markdown 표 대신 세로형'));
 assert.ok(b.includes('독창적인 구도'));
 assert.ok(b.includes('CHAPTER 01'));
 assert.ok(b.includes('가짜 증거물'));
+
+assert.ok(b.includes('사용자 별도 요청 전까지 제외'));

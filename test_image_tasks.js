@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {create,validate,clean,summary,prompt}=require('./docs/image_tasks.js');
+const {create,validate,clean,summary,prompt,batchPrompt}=require('./docs/image_tasks.js');
 const p=create('test-1','금리 전망',10,['금리 결정 배경']);
 assert.equal(p.tasks.length,11);
 assert.equal(p.tasks[1].title,'금리 결정 배경');
@@ -26,3 +26,12 @@ assert.ok(prompt(p,1).includes('CHAPTER 01 — 금리 결정 배경'));
 assert.ok(prompt(p,10).includes('CHAPTER 10'));
 assert.ok(prompt(p,1).includes('독창적인 구도'));
 assert.ok(prompt(p,1).includes('가짜 증거물'));
+
+const all=batchPrompt(p);
+for(let i=1;i<=10;i++)assert.ok(all.includes('CHAPTER '+String(i).padStart(2,'0')+' — '));
+assert.ok(!all.includes('\n대표이미지 |'));
+assert.ok(all.includes('개별 저장 가능한 이미지'));
+assert.ok(all.includes('실제 사진 우선'));
+assert.ok(batchPrompt(p,[0,10]).includes('\n대표이미지 |'));
+assert.throws(()=>batchPrompt(p,[1,1]));
+assert.throws(()=>batchPrompt(p,[11]));

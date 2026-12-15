@@ -1,0 +1,34 @@
+name: Gemini NEOM evidence review December 2026
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gemini-neom-review-20261215.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event.head_commit.message == 'Review NEOM public evidence December 2026'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Review public facts
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,sys
+          k=os.environ.get("GEMINI_API_KEY","").strip()
+          if not k: sys.exit("Missing secret")
+          evidence="Public evidence 2026-12-15. PIF 2017-10-24 https://www.pif.gov.sa/en/news-and-insights/press-releases/2017/neom-the-destination-for-the-future/ NEOM NW Saudi 26500 km2, more than USD 500 billion backing over coming years from state PIF local and international investors; NOT actual spending or final cost. PIF 2022-07-25 https://www.pif.gov.sa/en/news-and-insights/newswire/2022/saudi-arabias-neom-to-deliver-urban-community-of-the-future-at-the-line/ original THE LINE 170 km, 200m wide, 500m above sea level, ultimate 9 million, footprint 34km2. NOT achieved or 2030 population target. IMF July 29 2026 https://www.imf.org/en/news/articles/2026/07/29/pr26267-saudi-arabia-imf-concludes-2026-aiv 2025 fiscal deficit 5.8% GDP, 2026 projection 3.7%, 2025 non-oil real GDP growth 4.2%, 2026 projection 2.6%. PIF April15 2026 strategy https://www.pif.gov.sa/en/news-and-insights/press-releases/2026/chaired-by-hrh-crown-prince-pif-board-of-directors-approves-pif-2026-2030-strategy/ includes NEOM as 1 of six ecosystems, official website https://www.neom.com/en-us/about phased demand-led Line. Semafor May22 https://www.semafor.com/article/05/22/2026/saudis-neom-halts-work-on-the-line-until-after-2030 reports further work deferred until after 2030, not official permanent cancellation. Reuters Oct4 https://www.reuters.com/sports/soccer/saudi-arabia-quietly-shelving-neom-stadium-one-of-2034-world-cup-venues-2026-10-04/ reported stadium shelving, no reply from NEOM or government media office. Yonhap March13 https://www.yna.co.kr/view/AKR20260313160300003 Hyundai E&C announced contract termination on 12.5km tunnel section consortium with Samsung C&T and Archirodon, not all NEOM contracts or whole project. NEOM port https://www.neom.com/en-us/our-business/port-of-neom new container terminal launch 2026 announced, 2027 first full year expected, capacity grows to 1.5m TEU target not actual throughput. ACWA May22 2023 https://www.acwapower.com/en/media-center/latest-news/neom-green-hydrogen-company-completes-financial-close-at-a-total-investment-value-of-usd-84-billion-in-the-world-s-largest-carbon-free-green-hydrogen-plant/ green hydrogen JV equal NEOM ACWA Air Products 8.4bn USD financial close, up to 4GW and 600t/day hydrogen design, not current output. SEC Air Products FY2026 https://www.sec.gov/Archives/edgar/data/2969/000000296926000050/apd-20260930.htm financing access ~6.1bn and principal borrowing 5.7bn as of Sep30 2026. MEED Aug2026 commissioning commercial operation target 2027 https://www.meed.com/acwa-completes-construction-of-85bn-hydrogen-project . NEOM Oct21 2026 https://www.neom.com/en-us/newsroom/International-Agreement-Strengthens-Data-Center-Capabilities preliminary framework with Nebius, phased operation expected Q4 2027 onward not completed. HRW 2024 https://www.hrw.org/report/2024/12/04/die-first-and-ill-pay-you-later/saudi-arabias-giga-projects-built-widespread migrant worker labor rights concerns; UN allegations 2023 https://spcommreports.ohchr.org/TmSearch/SearchCode?code=%3B+SAU+2%2F2023 displacement concerns. General analysis oil dependence, revenue vs profit, water cooling cost, demand risk; no unsupported financial estimates."
+          prompt="한국어로 공개 근거의 숫자, 날짜, 단위, 계획/실적, 네옴 전체/더라인 구별, 사업 연기와 취소 차이, 한국 건설사 계약 범위, 재정 및 수소 금융 수치 오류를 검토. 직접 웹 검색이나 원문 열람을 했다고 주장 금지. 새로운 사실 생성 금지. 인권 관련 주장은 출처 귀속. 개선 제안 5개 이내."
+          payload={"systemInstruction":{"parts":[{"text":prompt}]},"contents":[{"parts":[{"text":evidence}]}],"generationConfig":{"maxOutputTokens":1200}}
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",headers={"x-goog-api-key":k,"Content-Type":"application/json"},data=json.dumps(payload).encode(),method="POST")
+          try:
+              with urllib.request.urlopen(req,timeout=90) as r: d=json.load(r)
+          except urllib.error.HTTPError as e: sys.exit("Gemini HTTP "+str(e.code))
+          a="\n".join(p.get("text","") for c in d.get("candidates",[]) for p in c.get("content",{}).get("parts",[]) if not p.get("thought",False)).strip().replace(k,"[redacted]")
+          if not a: sys.exit("No answer")
+          print("NEOM_REVIEW_BEGIN")
+          print(a)
+          print("NEOM_REVIEW_END")
+          PY

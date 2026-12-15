@@ -1,0 +1,42 @@
+name: Gemini connection test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Test Gemini API with a short synthetic prompt
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, sys
+          key = os.environ.get("GEMINI_API_KEY", "")
+          if not key.strip():
+              sys.exit("GEMINI_API_KEY is missing. Check repository secret name.")
+          base = "https://generativelanguage.googleapis.com/v1beta/"
+          headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
+          try:
+              with urllib.request.urlopen(urllib.request.Request(base + "models?pageSize=100", headers=headers), timeout=25) as response:
+                  models = json.load(response)
+              print("Model list request: OK")
+              names = {m["name"] for m in models.get("models", []) if "generateContent" in m.get("supportedGenerationMethods", [])}
+              model = next((m for m in ("models/gemini-3.5-flash-lite", "models/gemini-3.8-flash") if m in names), None)
+              if not model:
+                  sys.exit("No configured Flash model found. Review available models in AI Studio.")
+              payload = {"contents": [{"parts": [{"text": "Reply with OK only."}]}], "generationConfig": {"maxOutputTokens": 64}}
+              req = urllib.request.Request(base + model + ":generateContent", headers=headers, data=json.dumps(payload).encode(), method="POST")
+              with urllib.request.urlopen(req, timeout=40) as response:
+                  result = json.load(response)
+              if not any(p.get("text", "").strip() and not p.get("thought", False) for c in result.get("candidates", []) for p in c.get("content", {}).get("parts", [])):
+                  sys.exit("API responded but no visible generated text was returned.")
+              print("Gemini generation: OK (" + model + ")")
+          except urllib.error.HTTPError as exc:
+              sys.exit("Gemini API returned HTTP " + str(exc.code) + ". Check API access, quota and model availability.")
+          except (urllib.error.URLError, TimeoutError):
+              sys.exit("Gemini network request failed or timed out.")
+          PY

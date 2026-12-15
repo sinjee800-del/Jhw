@@ -330,3 +330,9 @@ python -m unittest discover -v
 ## 운영 프롬프트 V4.8 (2026-12-14)
 
 - 향후 운영 조사·프로그램 개선·프롬프트 업데이트는 네이버 블로그와 애드포스트에만 집중한다. Google AdSense(애드센스), Blogger/Blogspot, 관련 API·OAuth·광고 연동 및 수익 최적화는 사용자 별도 요청 전까지 제외한다. 기존 계정과 기록은 삭제하지 않는다. 기존 모바일 본문·독창적 이미지·검증·중복 방지·운영 비율은 유지한다.
+
+## 2026-12-15 통합 운영 지침 V5.0 / 이미지 V3.0
+- [통합 운영 프롬프트](MARKET_INSIGHT_PROMPT.md): 실제 성과 기반 소재 선정, 기업의 비밀 하루 한 편, 네이버 모바일 원고, 공식 출처 검증, 개별 챕터 이미지 및 저작권 기준.
+- 이미지 작업 화면의 **전체 챕터 일괄 요청문 복사**는 대표이미지를 제외한 CHAPTER 01~N의 제목·메모를 한 요청으로 생성합니다. 미제작 요청은 기록상 누락된 대상만 포함합니다. 실제 이미지 생성·파일 제공·검수는 별도이며 브라우저에 API 키를 넣지 않습니다.
+- [Gemini 연결 테스트](https://github.com/sinjee800-del/Jhw/actions/workflows/gemini-connection-test.yml): 2026-12-15 실제 모델 목록과 텍스트 생성 성공 기록. [2차 검토](https://github.com/sinjee800-del/Jhw/actions/workflows/gemini-editorial-review.yml)는 Run workflow에서 fact_check, content_strategy, visual_direction 중 선택하는 수동 실행 방식입니다. 공개 자료만 입력하고 결과는 job summary에서 확인합니다. 신규 모드의 실제 실행 성공은 별도 확인이 필요합니다. API 사용 조건에 따라 비용이 발생할 수 있습니다. 비공개 블로그 통계·초안·개인정보·키를 공개 저장소 또는 실행 입력에 넣지 마세요.
+- 두 AI의 의견은 검토 보조이며 공식 원문 확인, 실제 사진의 이용 권리 검토, 이미지 직접 검수를 대체하지 않습니다. 네이버 애드포스트 외 수익화 개발은 제외합니다.

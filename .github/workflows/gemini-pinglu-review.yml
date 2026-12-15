@@ -1,0 +1,45 @@
+name: Gemini Pinglu public fact review
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/gemini-pinglu-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run Pinglu public fact review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Review public facts with Gemini (one request)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,sys,html
+          key=os.environ.get("GEMINI_API_KEY","").strip()
+          if not key: sys.exit("Missing secret")
+          evidence="""Public fact summaries, not private draft. Reviewed 2026-12-15.
+          1. China Ministry of Transport 2026-09-08 https://www.mot.gov.cn/xinwen/jiaotongyaowen/202609/t20260908_4223957.html : planned total cost 727亿元 (72.7 billion yuan), length 134.2 km, inland class I, 5000-ton vessels, Nanning to Beibu Gulf, 65 m elevation difference, three locks; expected inland route reduction over 560 km compared with traditional route, logistics cost 18–30% lower, annual social transport savings over 50亿元 (5 billion yuan).
+          2. State Council English site 2026-09-16 https://english.www.gov.cn/news/202609/16/content_WS6aaa7819c6d00ca5f9a0d3b2.html : officially opened September 16, 2026; 72.7 billion yuan; 134.2 km; links Nanning with Beibu Gulf.
+          3. Guangxi water transport center 2026-09-09 https://www.gxghj.cn/h5/news-348818247744749568?pid=xw : trial navigation 2026-09-16 through 2027-09-15, 134.2 km, 5000-ton class.
+          4. Yonhap 2026-09-16 https://www.yna.co.kr/view/AKR20260916120800083 : construction began August 2022; 727억 위안 approximately 14조7900억원 at publication; 3 double-line locks; 5000-ton class; southwest cargo bypasses Guangzhou route.
+          5. People's Daily Guangxi 2026-12-01 https://gx.people.com.cn/n2/2026/1201/c179464-41766628.html : regional press conference on Nov 30 reported freight 3.27 million tonnes and 1461 vessel lock passages as of Nov 29; coal, bauxite, machinery, auto parts; service to multiple southwest provinces.
+          Claims for review: construction date, opening vs trial operation, cost and historical KRW conversion, route reduction, projected savings vs measured performance, lock technology and water use (quantified water use not supplied), cargo statistics and passage count vs unique ships, projected savings simple division 72.7/5 = 14.54 years not actual financial payback; toll holiday through 2026 and planned charging from 2027 (no source summary supplied here; flag for separate verification); Korea trade and manufacturing implications are conditional, not measured. Avoid unsupported claim that all cargo has the same route or savings."""
+          rules="""한국어로 독립적인 편집 검토를 하세요. 제공된 공개 출처 요약만 사용하고 URL 직접 열람이나 검색을 했다고 주장하지 마세요. 각 주장에 근거 있음/불충분/전망 구분, 숫자와 단위, 날짜, 제목의 과장 가능성, 수정해야 할 문장 3~5개를 제안하세요. 원문에 없는 사실이나 인용문은 만들지 마세요. 특히 투자금 회수와 사회적 편익을 구분하고 1461회와 고유 선박 수를 혼동하지 마세요. 한국 경제 영향은 가설로 표시하세요. 최종 사실 확인은 사람이 원문을 대조합니다."""
+          payload={"systemInstruction":{"parts":[{"text":rules}]},"contents":[{"parts":[{"text":evidence}]}],"generationConfig":{"maxOutputTokens":1800}}
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",headers={"x-goog-api-key":key,"Content-Type":"application/json"},data=json.dumps(payload,ensure_ascii=False).encode(),method="POST")
+          try:
+              with urllib.request.urlopen(req,timeout=90) as response: data=json.load(response)
+          except urllib.error.HTTPError as e: sys.exit("Gemini HTTP "+str(e.code))
+          except (urllib.error.URLError,TimeoutError,ValueError): sys.exit("Request error")
+          answer="\n".join(p.get("text","") for c in data.get("candidates",[]) for p in c.get("content",{}).get("parts",[]) if not p.get("thought",False)).strip().replace(key,"[redacted]")
+          if not answer: sys.exit("No answer")
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as out: out.write("## Public evidence review — not independent web search\n<pre>"+html.escape(answer)+"</pre>\n")
+          print("PINGLU_REVIEW_BEGIN")
+          print(answer[:12000])
+          print("PINGLU_REVIEW_END")
+          PY

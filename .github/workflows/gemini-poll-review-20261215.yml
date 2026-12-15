@@ -1,0 +1,34 @@
+name: Gemini public poll methodology review 20261215
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gemini-poll-review-20261215.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event.head_commit.message == 'Review public polling methodology December 15'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Check public facts
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,sys
+          k=os.environ.get("GEMINI_API_KEY","").strip()
+          if not k: sys.exit("Missing secret")
+          evidence="Public polling summaries: Pennmike commissioned Research Fair 2026-12-13~14, published 12-15 08:03, nationwide adults 1003, wireless RDD ARS, response 3.6%, 95% ±3.1pp, positive 30.2 negative 67.1 unsure 2.7, previous 32.0 (Nov30 reported), https://www.pennmike.com/news/articleView.html?idxno=134374 ; official registration https://www.nesdc.go.kr/portal/bbs/B0000005/view.do?menuNo=200467&nttId=19672 attachments withheld until 24h after initial release 08:00. Realmeter Asia Economy Dec7~11 2515 nationwide age18+, wireless ARS, response3.1%, ±2.0pp 95%, published Dec14 positive33.2 negative64.3 unsure2.5 previous35.3, Dec10~11 combined daily29.6 not full weekly, https://www.yna.co.kr/view/AKR20261214019951001 ; Gallup Dec8~10 n1003 nationwide age18+, wireless interviewer virtual numbers, response10.7%, ±3.1pp 95%, published Dec11 positive35 negative54 reserve11, https://www.pn.or.kr/news/articleView.html?idxno=34512 . Han appointment Dec14 evening reported https://www.hankyung.com/article/202612148889H after Dec14 poll ended around 13:10; do not attribute poll results to appointment itself. No causal certainty, distinguish polling measures, no pooling or rankings."
+          prompt="한국어로 제공된 공개 여론조사 요약만 검토. 숫자, 날짜, 조사방식, 표본오차, 인과관계 및 조사기관 간 비교 오류를 검토. 정치적 설득이나 지지 여부 판단 금지. 직접 원문 열람을 주장하지 말고 새로운 사실을 만들지 말 것."
+          payload={"systemInstruction":{"parts":[{"text":prompt}]},"contents":[{"parts":[{"text":evidence}]}],"generationConfig":{"maxOutputTokens":1000}}
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",headers={"x-goog-api-key":k,"Content-Type":"application/json"},data=json.dumps(payload).encode(),method="POST")
+          try:
+              with urllib.request.urlopen(req,timeout=90) as r: d=json.load(r)
+          except urllib.error.HTTPError as e: sys.exit("Gemini HTTP "+str(e.code))
+          a="\n".join(p.get("text","") for c in d.get("candidates",[]) for p in c.get("content",{}).get("parts",[]) if not p.get("thought",False)).strip().replace(k,"[redacted]")
+          if not a: sys.exit("No answer")
+          print("POLL_REVIEW_BEGIN")
+          print(a)
+          print("POLL_REVIEW_END")
+          PY

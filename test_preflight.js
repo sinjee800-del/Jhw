@@ -18,5 +18,7 @@ assert.equal(bad.manualRemaining.length,7);
 assert.equal(links('https://example.com/ https://example.com/ javascript:alert(1) https://user:pass@example.org/').length,1);
 assert.equal(review({...opts,image:{...image,tasks:image.tasks.slice(1)}}).unreviewed[0],0);
 assert.ok(brief(opts,r).includes('정확성 보장 아님'));
-assert.throws(()=>review({...opts,chapters:5}));
+assert.throws(()=>review({...opts,chapters:16}));
+assert.doesNotThrow(()=>review({...opts,chapters:15}));
+assert.doesNotThrow(()=>review({...opts,chapters:3}));
 console.log('Preflight tests passed');

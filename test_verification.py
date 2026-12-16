@@ -26,5 +26,7 @@ class VerificationTests(unittest.TestCase):
         s=worksheet('금리','확인 메모',[],{x:True for x in CHECKS},10)
         self.assertEqual(s.count('### CHAPTER '),10)
         self.assertIn('5/5',s)
-        with self.assertRaises(ValueError): worksheet('금리','',[],{},5)
+        self.assertIn('CHAPTER 15',worksheet('금리','',[],{},15))
+        self.assertIn('CHAPTER 03',worksheet('금리','',[],{},3))
+        with self.assertRaises(ValueError): worksheet('금리','',[],{},16)
 if __name__=='__main__': unittest.main()

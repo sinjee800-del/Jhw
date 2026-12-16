@@ -30,16 +30,15 @@
   const shortReady=groups.every(g=>g.n>=5)&&winner.median>ordered[1].median&&winner.median>loser.median;
   const protectedLong=shortReady&&loser.type==='장기 정보형';
   const trial=day(now)>='2026-12-13'&&day(now)<='2026-12-20';
-  const ready=shortReady&&!protectedLong&&!trial;
+  const ready=false; // Ratio changes require a separate multi-horizon review and user approval.
   // An experiment, not a permanent automatic strategy change.
-  if(ready){weights[TYPES.indexOf(winner.type)]+=5;weights[TYPES.indexOf(loser.type)]-=5;}
   const counts=allocate(target,weights);
   return {start,end,futureStart,futureEnd,published:published.length,queued:queued.length,sample:valid.length,ready,protectedLong,trial,winner:ready?winner.type:null,loser:ready?loser.type:null,
    groups:groups.map((g,i)=>({...g,baseline:BASE[i],weight:weights[i],count:counts[i],past:published.filter(r=>r.type===g.type).length,queued:queued.filter(r=>r.type===g.type).length})),
    other:published.filter(r=>!TYPES.includes(r.type)).length,queuedOther:queued.filter(r=>!TYPES.includes(r.type)).length,target};
  }
  function brief(p){
-  return ['마켓 인사이트 다음 7일 운영 실험 요청','기간: '+p.futureStart+' ~ '+p.futureEnd+' (KST)','목표 '+p.target+'개 (사용자 선택)',...p.groups.map(g=>g.type+' '+g.weight+'% / '+g.count+'개 계획 · 최근 90일 첫 24시간 성과 '+g.n+'개, 중앙값 '+(g.median??'미확인')+'회'),p.trial?'승인된 50/20/30 비율 시험 중: 12월 14~20일, 종료 후 실제 자료 검토.':p.ready?'기본 비율에서 5%p만 이동하는 시험 제안입니다.':p.protectedLong?'첫날 성과만으로 장기 정보형 비율을 줄이지 않습니다. 기본 비율을 유지합니다.':'표본 부족 또는 동률로 기본 50/20/30 비율을 유지합니다.','같은 분야·유사한 주제 신선도에서 제목, 발행 시간, 콘텐츠 유형 중 한 변수만 바꿔 비교하세요. 발행 후 1시간·24시간·7일 조회수와 유입을 동일 기준으로 기록하고 7일 후 평가하세요. 오전 8~9시 검색형, 10:30~11:30 생활경제는 시험 시간이며 속보는 시간과 무관하게 우선하세요. 인과관계·상위노출·수익을 보장하지 마세요. 최신 이슈와 사실 검증을 우선하고 할당량을 채우기 위해 중복 글을 쓰지 마세요.'].join('\n');
+  return ['마켓 인사이트 다음 7일 운영 실험 요청','기간: '+p.futureStart+' ~ '+p.futureEnd+' (KST)','목표 '+p.target+'개 (사용자 선택)',...p.groups.map(g=>g.type+' '+g.weight+'% / '+g.count+'개 계획 · 최근 90일 첫 24시간 성과 '+g.n+'개, 중앙값 '+(g.median??'미확인')+'회'),p.trial?'승인된 50/20/30 비율 시험 중: 12월 14~20일, 종료 후 실제 자료 검토.':p.ready?'기본 비율에서 5%p만 이동하는 시험 제안입니다.':p.protectedLong?'첫날 성과만으로 장기 정보형 비율을 줄이지 않습니다. 기본 비율을 유지합니다.':'1시간·24시간·7일 및 검색 유입·체류·재방문 종합 검토와 사용자 승인 전 기본 50/20/30 비율을 유지합니다.','같은 분야·유사한 주제 신선도에서 제목, 발행 시간, 콘텐츠 유형 중 한 변수만 바꿔 비교하세요. 발행 후 1시간·24시간·7일 조회수와 유입을 동일 기준으로 기록하고 7일 후 평가하세요. 오전 8~9시 검색형, 10:30~11:30 생활경제는 시험 시간이며 속보는 시간과 무관하게 우선하세요. 인과관계·상위노출·수익을 보장하지 마세요. 최신 이슈와 사실 검증을 우선하고 할당량을 채우기 위해 중복 글을 쓰지 마세요.'].join('\n');
  }
  function feedback(data={},now=Date.now()){
   const mature=(data.performance||[]).filter(r=>{const t=Date.parse(r.published+':00+09:00');return t>=now-365*DAY&&t+90*DAY<=now;});
@@ -76,7 +75,7 @@
    const p=plan({planner:root.marketPlanner?.reportRows?.()||[],performance:root.marketPerformance?.reportRows?.()||[]},target);
    current=p;$('growthstatus').textContent='최근 7일 기록 발행 '+p.published+'개 · 최근 90일 비교 표본 '+p.sample+'개';
    area.append(make('p','다음 7일 '+p.futureStart+' ~ '+p.futureEnd+' · 보관 중인 계획 '+p.queued+'개'));
-   area.append(make('p',p.trial?'50/20/30 비율 시험 기간: 12월 14~20일, 이후 실제 통계로 재검토':p.ready?p.winner+' 비중 +5%p / '+p.loser+' 비중 -5%p 비교 실험 제안':p.protectedLong?'첫 24시간 성과만으로 장기 정보형 30%를 축소하지 않습니다.':'유형별 표본 부족 또는 중앙값 동률: 기본 비율 유지'));
+   area.append(make('p',p.trial?'50/20/30 비율 시험 기간: 12월 14~20일, 이후 실제 통계로 재검토':p.ready?p.winner+' 비중 +5%p / '+p.loser+' 비중 -5%p 비교 실험 제안':p.protectedLong?'첫 24시간 성과만으로 장기 정보형 30%를 축소하지 않습니다.':'종합 성과 검토 및 사용자 승인 전 기본 비율 유지'));
    for(const g of p.groups){const c=make('article');c.append(make('h3',g.type),make('p','기본 '+g.baseline+'% → 실험 '+g.weight+'% · 목표 '+g.count+'개'),make('p','최근 7일 발행 '+g.past+'개 · 다음 7일 보관 '+g.queued+'개 · 성과 '+g.n+'개 / 중앙값 '+(g.median??'미확인')+'회'));area.append(c);}
    if(p.other||p.queuedOther)area.append(make('p','기타 유형: 최근 발행 '+p.other+'개 / 보관 '+p.queuedOther+'개 (3개 유형 배분에서 별도)'));
    area.append(make('p','비율과 목표는 제안입니다. 기존 발행 계획을 변경하지 않으며 신규 글의 조회수나 수익을 예측하지 않습니다.'));

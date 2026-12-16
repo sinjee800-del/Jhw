@@ -21,7 +21,7 @@
  }
  function review(opts={}){
   const title=String(opts.title??'').trim(),body=String(opts.body??'').trim(),keyword=norm(opts.keyword),n=Number(opts.chapters);
-  if(!title||title.length>200||!body||body.length>60000||keyword.length<2||![4,6,8,10].includes(n))throw Error('제목·핵심 키워드·본문·챕터 수를 확인하세요.');
+  if(!title||title.length>200||!body||body.length>60000||keyword.length<2||![3,4,5,6,7,8,9,10,11,12,13,14,15].includes(n))throw Error('제목·핵심 키워드·본문·챕터 수를 확인하세요.');
   const flags=[];
   if(!norm(title).includes(keyword))flags.push('제목에 핵심 키워드 직접 일치 없음');
   if(!norm(body).includes(keyword))flags.push('본문에 핵심 키워드 직접 일치 없음');

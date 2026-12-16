@@ -114,7 +114,7 @@ if 'radar' in st.session_state:
                 st.write(a['title']); st.caption(a['kind']+' · '+a['date_label'])
                 if not demo_mode and safe_url(a['url']): st.link_button(f'통합 원문 {j}',a['url'])
             facts_quick=st.text_area('원문 확인 메모',key=f'quick_facts_{asof.isoformat()}_{chosen_quick}')
-            chapter_quick=st.radio('챕터 수',[4,6,8,10],index=3,horizontal=True,key='quick_chapters')
+            chapter_quick=st.radio('챕터 수',list(range(3,16)),index=7,horizontal=True,key='quick_chapters')
             packet=work_packet(pick,asof,facts_quick,chapter_quick,demo_mode,d.get('blog_id',blog_id))
             st.warning('발행 전 원문·수치·사건일을 직접 검증하세요. 완성 원고와 이미지를 자동 생성하지 않습니다.')
             with st.expander('통합 작업지 미리보기',expanded=False): st.code(packet,language=None)
@@ -379,7 +379,7 @@ if review:
             if not is_demo and safe_url(a['url']): st.link_button(f'출처 확인 {j}',a['url'])
 else: st.info('수집된 글감을 선택하면 출처 목록이 표시됩니다. 직접 입력 주제도 작업지 생성이 가능합니다.')
 facts=st.text_area('원문을 읽고 확인한 사실·수치·기준일 메모',key='verify_facts',height=140)
-chapters=st.radio('원고 챕터 수',[4,6,8,10],index=3,horizontal=True,key='verify_chapters')
+chapters=st.radio('원고 챕터 수',list(range(3,16)),index=7,horizontal=True,key='verify_chapters')
 st.caption('아래 체크는 사용자가 직접 확인한 항목이며 자동 사실 판정이 아닙니다.')
 checks={x:st.checkbox(x,key=f'verify_check_{i}_{topic}') for i,x in enumerate(CHECKS)}
 if topic.strip():

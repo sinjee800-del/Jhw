@@ -4,7 +4,7 @@ import recommend
 import pipeline
 # Streamlit may keep imported modules across updates. Reload dependencies
 # before the pipeline so its imported functions agree with the UI version.
-if getattr(recommend,'RECOMMEND_VERSION',0)!=23 or getattr(pipeline,'PIPELINE_VERSION',0)!=23:
+if getattr(recommend,'RECOMMEND_VERSION',0)!=25 or getattr(pipeline,'PIPELINE_VERSION',0)!=25:
     importlib.invalidate_caches()
     importlib.reload(recommend)
     importlib.reload(pipeline)
@@ -20,28 +20,119 @@ from public_feeds import FEEDS, fetch_feeds
 import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
-st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.4 · 크리에이터 어드바이저 검색어 분석')
-st.title('마켓 인사이트 키워드 레이더')
-st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
+st.markdown("""<style>
+.stApp{background:#ffffff;color:#233246}
+[data-testid="stHeader"]{background:#ffffff}
+.block-container{max-width:880px;padding-top:2.6rem;padding-bottom:3rem}
+h1,h2,h3{color:#172c45!important;letter-spacing:-.035em}
+h1{font-size:clamp(1.65rem,5.5vw,2.25rem)!important;margin-bottom:.25rem}
+h2{font-size:1.4rem!important}
+[data-testid="stCaptionContainer"]{color:#667688}
+[data-testid="stVerticalBlockBorderWrapper"]{border-color:#dce5ed!important;border-radius:12px!important}
+[data-testid="stRadio"] [role="radiogroup"]{flex-wrap:wrap;gap:.35rem .8rem}
+[data-testid="stRadio"] label{min-height:38px}
+[data-testid="stSidebar"]{background:#f5f8fa}
+[data-testid="stButton"] button,[data-testid="stDownloadButton"] button{min-height:44px;border-radius:9px}
+@media(max-width:600px){.block-container{padding-left:1.1rem;padding-right:1.1rem;padding-top:2.5rem}
+h2{font-size:1.24rem!important}}
+</style>""",unsafe_allow_html=True)
+st.caption('MARKET INSIGHT · 키워드 레이더 V2.5')
+st.title('마켓 인사이트')
+pages={'오늘의 통합 작업실':'오늘의 글감','크리에이터 어드바이저 분석':'트렌드',
+       '내 블로그 성과':'내 블로그','상세 분석 도구':'분석 도구'}
+page=st.radio('작업 메뉴',list(pages),format_func=lambda x:pages[x],horizontal=True,
+              label_visibility='collapsed',key='workspace_mode')
+st.divider()
 def secret(name):
     try: return os.getenv(name) or st.secrets.get(name,'')
     except Exception: return os.getenv(name,'')
 with st.sidebar:
     st.header('운영 메뉴')
-    page=st.radio('화면 모드',['오늘의 통합 작업실','크리에이터 어드바이저 분석','상세 분석 도구'],key='workspace_mode')
+    st.caption('API 및 데이터 연동 설정')
     st.header('연동 설정')
     kid=secret('NAVER_CLIENT_ID'); sk=secret('NAVER_CLIENT_SECRET')
     live=bool(kid and sk)
     mode=st.radio('데이터 모드',['실제 네이버 API','공공기관 RSS','예제 데이터'],index=0 if live else 1,key='data_mode')
     st.info('실제 API 키 설정됨' if live else 'API 키 미설정: README의 NAVER API HUB 연결 안내 참고')
     sources=st.multiselect('공공기관 RSS 출처',list(FEEDS),default=list(FEEDS))
-    st.caption('키는 서버 Secrets에만 저장합니다. 이 화면에 입력하지 마세요.')
+    st.caption('키는 서버 Secrets에만 저장합니다. 이 화면에 입력하지 마세요. 현재 앱은 개인 운영용입니다. 공개 설정 시 타인이 API 호출 한도를 소비할 수 있습니다.')
     st.link_button('NAVER API HUB 안내','https://guide.ncloud-docs.com/docs/apihub-use')
     st.link_button('크리에이터 어드바이저','https://creator-advisor.naver.com/naver_blog/jhw93_/trends')
     st.caption('크리에이터 어드바이저 로그인 통계와 직접 연결되지 않습니다.')
 client=Hub(kid,sk)
+from performance import parse_snapshot
+
+def performance_inputs():
+    snapshot=st.session_state.get('performance_data')
+    if snapshot is not None: return snapshot['keywords'],snapshot['posts']
+    return st.session_state.get('keyword_stats',[]),[]
+
+def performance_caption():
+    snap=st.session_state.get('performance_data')
+    if snap:
+        st.caption(f"내 블로그 입력 성과: {snap['start']} ~ {snap['end']} · 글 {len(snap['posts'])}개 · 검색어 {len(snap['keywords'])}개")
+    elif st.session_state.get('keyword_stats'): st.caption('기존 세션의 유입 검색어 입력 자료 사용')
+
+def show_affinity(row):
+    if row.get('traffic_matches'):
+        st.caption('유입 검색어 일치: '+', '.join(f'{k} ({n:,}회)' for k,n in row['traffic_matches']))
+    if row.get('post_matches'):
+        for title,n,reason in row['post_matches'][:2]:
+            st.caption(f'인기 글 관련: {title} · 입력 조회수 {n:,}회 · {reason}')
+    if row.get('traffic_matches') or row.get('post_matches'):
+        st.caption(f"가점: 유입 {row.get('affinity',0)}점 · 인기 글 {row.get('post_affinity',0)}점")
+
+if page=='내 블로그 성과':
+    if st.session_state.pop('performance_reset',False):
+        for k in ('performance_data','keyword_stats','perf_posts','perf_keywords','perf_posts_csv','perf_keywords_csv'):
+            st.session_state.pop(k,None)
+        epoch=st.session_state.get('performance_upload_epoch',0)
+        for k in (f'perf_posts_csv_{epoch}',f'perf_keywords_csv_{epoch}'): st.session_state.pop(k,None)
+        st.session_state['performance_upload_epoch']=epoch+1
+    st.header('내 블로그 성과')
+    st.caption('같은 집계 기간의 실제 게시물 조회수와 내 블로그 유입 검색어 횟수를 직접 입력하세요. 네이버 로그인 통계와 직접 연결되지 않습니다.')
+    st.link_button('내 블로그 통계 확인','https://creator-advisor.naver.com/',use_container_width=True)
+    today=now().date()
+    start=st.date_input('집계 시작일',value=today-timedelta(days=1),max_value=today,key='perf_start')
+    end=st.date_input('집계 종료일',value=today-timedelta(days=1),max_value=today,key='perf_end')
+    st.subheader('인기 게시물 조회수')
+    posts_text=st.text_area('글 제목 | 조회수 (한 줄에 하나)',placeholder='예시 글 제목 | 256',height=150,key='perf_posts')
+    posts_file=st.file_uploader('게시물 CSV 파일 (title,views)',type=['csv'],key=f"perf_posts_csv_{st.session_state.get('performance_upload_epoch',0)}")
+    st.subheader('내 블로그 유입 검색어')
+    keywords_text=st.text_area('검색어 | 실제 유입 횟수 (한 줄에 하나)',placeholder='예시 검색어 | 42',height=150,key='perf_keywords')
+    keywords_file=st.file_uploader('유입 CSV 파일 (keyword,keyword_visits)',type=['csv'],key=f"perf_keywords_csv_{st.session_state.get('performance_upload_epoch',0)}")
+    st.caption('입력 또는 업로드 중 하나씩 사용합니다. 제목이 길면 화면에서 확인되는 핵심 주제만 입력해도 됩니다. 순위·비율은 횟수로 입력하지 마세요.')
+    st.caption('세션에서만 사용합니다. 공개 앱에 개인 통계나 민감한 정보를 입력하지 마세요.')
+    if st.button('성과 저장 및 추천에 반영',type='primary',use_container_width=True,key='perf_apply'):
+        try:
+            if end<start: raise ValueError('종료일이 시작일보다 빠릅니다.')
+            if (posts_file and posts_file.size>200000) or (keywords_file and keywords_file.size>200000): raise ValueError('CSV는 최대 200KB입니다.')
+            posts_rows=parse_snapshot(posts_file.getvalue().decode('utf-8-sig') if posts_file else posts_text,'post')
+            kw_rows=parse_snapshot(keywords_file.getvalue().decode('utf-8-sig') if keywords_file else keywords_text,'keyword')
+            if not posts_rows and not kw_rows: raise ValueError('조회수나 검색어 중 하나 이상 입력하세요.')
+            st.session_state['performance_data']=dict(start=start,end=end,posts=posts_rows,keywords=kw_rows)
+            st.success('저장 완료. 오늘의 글감과 트렌드 추천에 자동 반영됩니다.')
+        except (ValueError,UnicodeError) as e: st.error(str(e))
+    snap=st.session_state.get('performance_data')
+    if snap:
+        performance_caption()
+        for title,rows,unit in [('인기 글',snap['posts'],'조회'),('인기 유입 검색어',snap['keywords'],'유입')]:
+            if rows:
+                st.subheader(title)
+                peak=max(n for _,n in rows)
+                for i,(name,n) in enumerate(rows[:10],1):
+                    st.write(f'{i}. {name} · {n:,}회')
+                    st.progress(n/peak if peak else 0)
+        st.info('가점은 최근 기사와 입력된 인기 주제의 관련성만 평가합니다. 중복 의심 글은 신규 추천에서 제외하며 예상 조회수는 제공하지 않습니다.')
+    if st.button('성과 데이터와 입력 지우기',key='perf_clear'):
+        # Button callback on the next rerun can clear widget state safely.
+        st.session_state['performance_reset']=True
+        st.rerun()
+    st.stop()
 if page=='크리에이터 어드바이저 분석':
+    import advisor
+    if getattr(advisor,'ADVISOR_VERSION',0)!=25:
+        importlib.invalidate_caches(); importlib.reload(advisor)
     from advisor import parse_advisor, collect_advisor
     st.header('크리에이터 어드바이저 분석')
     st.caption('인기 유입 검색어를 직접 입력하면 뉴스와 검색 추이, 기존 블로그 글을 비교합니다. 네이버 로그인 통계를 자동으로 가져오지 않습니다.')
@@ -98,15 +189,20 @@ if page=='크리에이터 어드바이저 분석':
                             if safe_url(a['url']): st.link_button(f'{i}-{j} 원문 열기',a['url'])
                 elif result['status'][k]=='조회 완료': st.caption('최근 관련 뉴스 표본 없음 — 검색 수요가 없다는 뜻은 아닙니다.')
         st.subheader('신규 추천 글감 TOP 10')
-        st.caption('기사 기획점수 기반입니다. 데이터랩 그룹별 지수나 입력 순위를 실제 유입 횟수로 간주하지 않습니다.')
-        if not result['picks']: st.info('신규 글감 후보가 충분하지 않습니다. 입력 검색어나 조회 오류를 확인하세요.')
-        for i,row in enumerate(result['picks'],1):
+        advisor_history=st.checkbox('내 블로그 입력 성과 반영',value=True,key='advisor_history')
+        kw_perf,post_perf=performance_inputs() if advisor_history else ([],[])
+        if advisor_history: performance_caption()
+        advisor_picks=top_picks(result['candidates'],kw_perf,result['asof'],limit=10,post_views=post_perf) if 'candidates' in result else result['picks']
+        st.caption('뉴스 기획점수와 선택한 내 블로그 입력 성과를 반영합니다. 데이터랩 지수나 입력 순위를 실제 유입 횟수로 간주하지 않습니다.')
+        if not advisor_picks: st.info('신규 글감 후보가 충분하지 않습니다. 입력 검색어나 조회 오류를 확인하세요.')
+        for i,row in enumerate(advisor_picks,1):
             with st.container(border=True):
                 st.write(f"{i}위 · {row.get('display_topic',row['keyword'])} · {row['priority']}점")
                 st.caption(f"{row['category']} · 최근 48시간 {row['total']}건 · 출처 {row['hosts']}개")
                 if row.get('advisor_keywords'): st.caption('연관 입력 검색어: '+', '.join(row['advisor_keywords']))
                 if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
                 st.progress(row['priority']/100)
+                show_affinity(row)
                 if row.get('evidence_label'): st.caption(row['evidence_label'])
         if result['followups']:
             st.subheader('기존 글 후속 검토')
@@ -118,7 +214,7 @@ if page=='크리에이터 어드바이저 분석':
                     for title in row['duplicate'][:3]: st.write('비교할 글: '+title)
                     for j,p in enumerate(row.get('related',[])[:3],1):
                         if safe_url(p.get('url','')): st.link_button(f'후속 {i}-{j} 기존 글 열기',p['url'])
-        choices={r['keyword']:r for r in result['picks']+result['followups']}
+        choices={r['keyword']:r for r in advisor_picks+result['followups']}
         if choices:
             st.subheader('원문 확인 및 글 작성 작업지')
             selected=st.selectbox('작성 주제 선택',list(choices),format_func=lambda k: ('[후속 검토] ' if choices[k].get('followup_review') else '[신규] ')+choices[k].get('display_topic',k),key='advisor_topic')
@@ -218,20 +314,22 @@ if 'radar' in st.session_state:
         if d.get('errors'): st.warning('일부 출처 수집 실패 — 추천 표본이 제한됩니다.')
         if d.get('own_error'): st.warning('최근 글 자동 중복 검사를 완료하지 못했습니다. 직접 입력한 제목도 확인하세요.')
         if not own: st.caption('최근 글 RSS 표본 없음. 전체 과거 글의 중복 여부는 별도 확인이 필요합니다.')
-        use_history=st.checkbox('세션의 유입 검색어 분석 반영',value=True,key='quick_history')
-        traffic=st.session_state.get('keyword_stats',[]) if use_history else []
-        picks=top_picks(results,traffic,asof)
+        use_history=st.checkbox('내 블로그 입력 성과 반영',value=True,key='quick_history')
+        traffic,post_perf=performance_inputs() if use_history and not demo_mode else ([],[])
+        if use_history and not demo_mode: performance_caption()
+        picks=top_picks(results,traffic,asof,post_views=post_perf)
         followups=[] if demo_mode else followup_picks(results,asof)
         if not picks:
             st.info('추천 조건에 맞는 글감이 없습니다. 수집 결과 또는 기존 글 설정을 확인하세요.')
         else:
-            st.caption('기획점수와 기사 중복도에 따른 추천입니다. 실제 검색량이나 조회수 예측이 아닙니다.')
+            st.caption('뉴스 기획점수와 선택한 내 블로그 입력 성과에 따른 추천입니다. 실제 검색량이나 조회수 예측이 아닙니다.')
             for i,row in enumerate(picks,1):
                 with st.container(border=True):
                     st.write(f"{i}위 · {row.get('display_topic',row['keyword'])} · {row['priority']}점")
                     st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 48시간 {row['total']}건 · 출처 {row['hosts']}개")
                     if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
                     st.progress(row['priority']/100)
+                    show_affinity(row)
                     if row.get('evidence_label'): st.caption(row['evidence_label'])
                     if row['momentum']: st.caption('뉴스 증가 신호: '+row['momentum']['label'])
         if followups:
@@ -418,7 +516,7 @@ with st.expander('유입 검색어 분석'):
             st.code(planning_prompt(rows),language=None)
         else: st.info('입력한 검색어가 없습니다.')
 if st.button('분석 결과 세션에서 지우기'):
-    for k in ('daily_stats','keyword_stats'): st.session_state.pop(k,None)
+    for k in ('daily_stats','keyword_stats','performance_data'): st.session_state.pop(k,None)
     st.rerun()
 st.divider()
 st.subheader('⑦ 내 블로그 맞춤 글감 추천')
@@ -428,19 +526,21 @@ if not current_candidates:
 else:
     data_mode=st.session_state['radar']['mode']
     if data_mode=='예제 데이터': st.warning('예제 기사 기반 추천입니다. 실제 뉴스 추천이 아닙니다.')
-    use_traffic=st.checkbox('⑥에서 분석한 유입 검색어 반영',value=True,key='rec_traffic')
-    traffic=st.session_state.get('keyword_stats',[]) if use_traffic else []
-    if traffic: st.caption(f'유입 검색어 입력 표본 {len(traffic)}개 · 뉴스 기획점수 80% + 일치 가점 최대 20점')
-    else: st.caption('유입 자료 없음 또는 미반영: 기존 뉴스 기획점수 사용')
+    use_traffic=st.checkbox('내 블로그 입력 성과 반영',value=True,key='rec_traffic')
+    traffic,post_perf=performance_inputs() if use_traffic and data_mode!='예제 데이터' else ([],[])
+    if traffic or post_perf:
+        performance_caption()
+        st.caption('한 종류 자료는 뉴스 80% + 가점 20점, 두 종류는 뉴스 70% + 각각 최대 15점')
+    else: st.caption('성과 자료 없음 또는 미반영: 기존 뉴스 기획점수 사용')
     exclude=st.checkbox('기존 글 중복 의심 후보 제외',value=True,key='rec_exclude')
-    ranked=recommendations(current_candidates,traffic,exclude)
+    ranked=recommendations(current_candidates,traffic,exclude,post_perf)
     if not ranked: st.info('조건에 맞는 최근 이슈 후보가 없습니다.')
     for i,row in enumerate(ranked[:5],1):
         with st.container(border=True):
             st.write(f"{i}위 · {row['keyword']} | {row['priority']}점")
             st.progress(row['priority']/100)
             st.caption(f"{row['category']} · 뉴스 기획점수 {row['base_score']}점 · 유입 일치 가점 {row['affinity']}점")
-            if row['traffic_matches']: st.write('일치 검색어: '+', '.join(f'{k} ({n}회)' for k,n in row['traffic_matches']))
+            show_affinity(row)
             if row['duplicate']: st.warning('중복 의심: '+', '.join(row['duplicate'][:3]))
             with st.expander('작성 기획 및 출처'):
                 st.code(brief(row),language=None)

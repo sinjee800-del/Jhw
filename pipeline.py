@@ -7,7 +7,7 @@ from recommend import recommendations
 from momentum import signals
 from verification import audit, worksheet, CHECKS
 
-PIPELINE_VERSION = 23
+PIPELINE_VERSION = 25
 
 
 # Specific news topics: contiguous headline phrases with an action and context,
@@ -218,9 +218,9 @@ def candidates_for(items, queries, posts, own, asof=None, specific=False):
 def article_ids(row):
     return {a.get('url') or normalize(a.get('title','')) for a in row.get('articles',[])}
 
-def top_picks(rows, traffic=(), asof=None, limit=5):
+def top_picks(rows, traffic=(), asof=None, limit=5, post_views=()):
     """Filter redundant recommendations sharing most of their article evidence."""
-    ranked=recommendations([r for r in rows if not r.get('ambiguous_actor')],traffic,True)
+    ranked=recommendations([r for r in rows if not r.get('ambiguous_actor')],traffic,True,post_views)
     if any(r.get('specific') for r in ranked):
         ranked.sort(key=lambda r:(-r['priority'],-r['base_score'],-r['hosts'],-r.get('specificity',0),-max(a['date'].timestamp() for a in r['articles']),r['keyword']))
     picked=[]
@@ -248,6 +248,10 @@ def work_packet(row, asof, facts='', chapters=10, demo=False, blog_id='jhw93_'):
             '데이터: 가상 예제 (실제 뉴스 아님)' if demo else '데이터: 수집 표본 (원문 내용 미검증)',
             f"기획 우선순위: {row['priority']}/100 (조회수 예측 아님)",
             f"최근 48시간 표본: {row['total']}건", '']
+    if row.get('post_matches') or row.get('traffic_matches'):
+        prefix+=['개인 블로그 입력 성과와 주제 유사도에 따른 편집 참고 (조회수 예측 아님).']
+        prefix.extend(f'관련 인기 글: {title} | 입력 조회수 {n}회 | {reason}' for title,n,reason in row.get('post_matches',[]))
+        prefix.extend(f'관련 유입 검색어: {k} | 입력 유입 {n}회' for k,n in row.get('traffic_matches',[]))
     if row.get('followup_review'):
         prefix+=['기존 주제 후속 검토 — 새 사실이 확인된 경우에만 후속 글 작성.',
                  '비교할 기존 글: '+ ' / '.join(row['duplicate']),

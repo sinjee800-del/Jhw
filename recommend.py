@@ -3,8 +3,9 @@ import re
 from math import log1p
 from engine import normalize, matches, draft_prompt
 from editorial import titles
+from performance import post_affinity
 
-RECOMMEND_VERSION = 23
+RECOMMEND_VERSION = 25
 
 TOPICS={
     '생활경제':('국민연금','보험료','건강보험','지원금','월급','최저임금','물가','세금','대출','연말정산','등록금','학자금','학비'),
@@ -34,8 +35,9 @@ def affinity(keyword, traffic):
     bonus=round(20*log1p(max(n for _,n in hits))/log1p(peak))
     return min(20,bonus),sorted(hits,key=lambda x:-x[1])[:3]
 
-def recommendations(rows, traffic=(), exclude_duplicates=True):
+def recommendations(rows, traffic=(), exclude_duplicates=True, post_views=()):
     traffic=[(k,n) for k,n in traffic if n>0]
+    post_views=[(k,n) for k,n in post_views if n>0]
     output=[]
     for row in rows:
         if not row.get('total') or (exclude_duplicates and row.get('duplicate')): continue
@@ -43,11 +45,18 @@ def recommendations(rows, traffic=(), exclude_duplicates=True):
         base=max(0,min(100,int(row['score'])))
         # Normalize to 100. Duplication remains penalized in the base score;
         # duplicates never get an affinity bonus.
-        if row.get('duplicate'): bonus=0
-        # Preserve ordinary rank when there is no traffic input.
-        score=round(.8*base+bonus) if traffic else base
+        view_bonus,view_hits=post_affinity(row,post_views)
+        if row.get('duplicate'): bonus=0; view_bonus=0; view_hits=[]; hits=[]
+        # News retains the majority of editorial priority. Two independent
+        # inputs each get at most 15 points; a single input gets 20.
+        if traffic and post_views:
+            bonus=round(bonus*.75); view_bonus=round(view_bonus*.75)
+            score=round(.7*base+bonus+view_bonus)
+        elif traffic or post_views:
+            score=round(.8*base+bonus+view_bonus)
+        else: score=base
         out=dict(row)
-        out.update(priority=score,base_score=base,affinity=bonus,traffic_matches=hits,category=category(row.get('display_topic',row['keyword'])))
+        out.update(priority=score,base_score=base,affinity=bonus,traffic_matches=hits,post_affinity=view_bonus,post_matches=view_hits,category=category(row.get('display_topic',row['keyword'])))
         if out['category']=='기타 경제 이슈' and row.get('source_title'):
             out['category']=category(row['source_title'])
         output.append(out)

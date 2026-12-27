@@ -5,14 +5,14 @@ from engine import normalize, matches, draft_prompt
 from editorial import titles
 from performance import post_affinity
 
-RECOMMEND_VERSION = 25
+RECOMMEND_VERSION = 27
 
 TOPICS={
     '생활경제':('국민연금','보험료','건강보험','지원금','월급','최저임금','물가','세금','대출','연말정산','등록금','학자금','학비'),
     '금융·시장':('환율','금리','달러','엔화','주식','채권','비트코인','BTC','ETF','증시','유가','공제회','농축협','무이자자금'),
     '산업·기업':('반도체','인공지능','자동차','배터리','기업','수출','실적','GPU'),
     '고용·정책':('고용','취업','채용','실업','노동','법률','정책','공공기관','지방이전','세종이전','울산이전','혁신도시'),
-    '정치·사회':('탄핵','국회','대통령','청원','집회','학생총회','법원','검찰','공수처'),
+    '정치·사회':('탄핵','국회','대통령','청원','집회','학생총회','법원','검찰','공수처','수사','의료진','경찰','사망','사건'),
 }
 def category(keyword):
     # Relocation of public institutions is a policy issue, regardless of actor.

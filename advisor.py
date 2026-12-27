@@ -3,7 +3,7 @@ import re
 from engine import clean, normalize, news_items, now, matches, trend_summary
 from pipeline import candidates_for, top_picks, followup_picks, article_ids
 
-ADVISOR_VERSION = 25
+ADVISOR_VERSION = 27
 LIMIT = 10
 _HEADER_LABELS = {'주제별인기유입검색어','검색유입트렌드','유입순보기','설정순보기',
                   '순위','검색어','인기유입검색어','new','신규','유지','-','상승','하락'}

@@ -7,7 +7,7 @@ from recommend import recommendations
 from momentum import signals
 from verification import audit, worksheet, CHECKS
 
-PIPELINE_VERSION = 25
+PIPELINE_VERSION = 27
 
 
 # Specific news topics: contiguous headline phrases with an action and context,
@@ -156,10 +156,32 @@ def shared_families(row):
     evidence=[event_families(a['title']) for a in row.get('articles',[])]
     return set.intersection(*evidence) if evidence else set()
 
+_GENERIC_SUBJECT=set('정부 당국 관계자 경찰 검찰 법원 의료진 의료계 의료기관 의사 병원 환자 업체 기업 회사 기관 관계기관 단체 시민 주민 지역 지방 사건 사고 사망 의혹 수사 조사 내사 재판 지원 확대 축소 추가 추진 발표 이전 반발 논란 개편 개선 합의 결정'.split())
+
+def vague_topic(keyword):
+    words=_TOKEN.findall(keyword)
+    return bool(words) and all(w in _GENERIC_SUBJECT or w in _CONTEXT_SKIP or _event(w) or w.isdigit() for w in words)
+
+def common_context(row):
+    """Exact shared headline terms only; no guessing a person or event."""
+    if not row.get('articles'): return []
+    shared=set.intersection(*[_headline_words(a['title']) for a in row['articles']])
+    required=_topic_words(row['keyword'])
+    result=[]
+    for word in _TOKEN.findall(row.get('source_title') or row['articles'][0]['title']):
+        key=_word_key(word)
+        if key not in shared or key in required or key in {'종합','속보','단독','관련','추가','기자','의혹'}: continue
+        if len(word)<2 or re.match(r'^\d',word) or word in _GENERIC_SUBJECT or word in _CONTEXT_SKIP or _event(word): continue
+        if word not in result: result.append(word)
+    return result[:3]
+
 def topic_display(row, families):
     """Restore an unambiguous missing actor from the actual evidence."""
     keyword=row['keyword']
     if len(families)!=1:
+        if vague_topic(keyword):
+            context=common_context(row)
+            if context: return ' '.join(context)+' 관련 · '+keyword
         return keyword
     family=next(iter(families))
     if family=='한국은행 이전' and '이전' in keyword and not any(a in keyword for a in ('한국은행','한은')):
@@ -205,6 +227,8 @@ def candidates_for(items, queries, posts, own, asof=None, specific=False):
         row['ambiguous_actor']=bool(not families and partial_families and '이전' in row['keyword']
              and all(w in {'지방','지역','이전','반발','확정','논란','추진','계획','발표','검토','본격화'} for w in row['keyword'].split()))
         row['display_topic']=topic_display(row,families)
+        if specific and vague_topic(row['keyword']) and row['display_topic']==row['keyword']:
+            row['ambiguous_actor']=True
         family_titles=[title for title in posts if families & event_families(title)]
         family_posts=[p for p in own if families & event_families(p['title'])]
         related={p['title']:p for p in near+family_posts}
@@ -256,6 +280,11 @@ def work_packet(row, asof, facts='', chapters=10, demo=False, blog_id='jhw93_'):
         prefix+=['기존 주제 후속 검토 — 새 사실이 확인된 경우에만 후속 글 작성.',
                  '비교할 기존 글: '+ ' / '.join(row['duplicate']),
                  '기존 글과 달라진 발표·수치·결정·일정을 원문에서 확인할 것.']
+    if row.get('timing'):
+        prefix.append('편집 검토 시점: '+row['timing']+' / '+row.get('timing_reason',''))
+    trend=row.get('search_trend')
+    if trend:
+        prefix.append(f"검색 추이 참고: 데이터랩 {trend['date']} 상대 지수 {trend['latest']:.1f}, {trend.get('label','')} (실제 검색 횟수 또는 조회수 예측 아님)")
     if row.get('momentum'):
         s=row['momentum']; prefix.append(f"뉴스 증가 신호: {s['label']} / 최근 6시간 {s['current']}건, 직전 {s['previous']}건")
     prefix+=['','아래는 발행본이 아닌 검증·작성 요청용 작업지입니다.','']

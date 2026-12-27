@@ -1,5 +1,6 @@
 import unittest
 from engine import now,demo
+from datetime import timedelta
 from pipeline import candidates_for,top_picks,work_packet
 class PipelineTests(unittest.TestCase):
     def test_demo(self):
@@ -23,4 +24,50 @@ class PipelineTests(unittest.TestCase):
         rows=candidates_for([a],['금리'],['금리 전망'],[],t)
         self.assertTrue(rows[0]['duplicate'])
         self.assertEqual(top_picks(rows,asof=t),[])
+    def test_specific_headline_topics(self):
+        t=now()
+        titles=[
+            ('삼성전자 HBM4 공급 계약 발표','a.example',1),
+            ('삼성전자 HBM4 공급 계약 관련 전망','b.example',2),
+            ('AI 시장 상승','c.example',1),
+            ('비트코인 가격 상승','d.example',2),
+            ('한국은행 금리 인하 발표','a.example',3),
+            ('한국은행 금리 인하 검토','b.example',4),
+            ('청년 월세 지원금 지급','e.example',1),
+            ('오래된 기업 인수 발표','f.example',60),
+            ('미래 기업 인수 발표','g.example',-1),
+        ]
+        items=[dict(title=name,url=f'https://{host}/{i}',host=host,date=t-timedelta(hours=age))
+               for i,(name,host,age) in enumerate(titles)]
+        rows=candidates_for(items,['AI','비트코인','금리'],[],[],t,specific=True)
+        keys={r['keyword'] for r in rows}
+        self.assertIn('삼성전자 HBM4 공급 계약',keys)
+        self.assertIn('한국은행 금리 인하',keys)
+        self.assertNotIn('AI',keys)
+        self.assertNotIn('AI 시장 상승',keys)
+        self.assertNotIn('비트코인',keys)
+        self.assertNotIn('비트코인 가격 상승',keys)
+        self.assertFalse(any('오래된' in k or '미래' in k for k in keys))
+        single=next(r for r in rows if r['keyword']=='청년 월세 지원금 지급')
+        self.assertIn('단일 기사',single['evidence_label'])
+        self.assertLessEqual(single['score'],55)
+        picks=top_picks(rows,asof=t)
+        self.assertTrue(picks)
+        self.assertTrue(all(p['specific'] for p in picks))
+        self.assertEqual(sum('HBM4' in p['keyword'] for p in picks),1)
+        duplicate=candidates_for(items,['AI'],['삼성전자 HBM4 공급 계약 총정리'],[],t,specific=True)
+        self.assertTrue(next(r for r in duplicate if r['keyword']=='삼성전자 HBM4 공급 계약')['duplicate'])
+        self.assertFalse(any('HBM4' in p['keyword'] for p in top_picks(duplicate,asof=t)))
+    def test_specific_empty_without_context(self):
+        t=now()
+        a={'title':'AI 시장 상승','url':'https://example.org/1','date':t,'host':'example.org'}
+        self.assertEqual(candidates_for([a],['AI'],[],[],t,specific=True),[])
+    def test_specific_same_domain(self):
+        t=now()
+        items=[{'title':f'한국은행 금리 인하 {tail}','url':f'https://example.org/{i}',
+                'date':t,'host':'example.org'} for i,tail in enumerate(['검토','전망'])]
+        rows=candidates_for(items,['금리'],[],[],t,specific=True)
+        r=next(r for r in rows if r['keyword']=='한국은행 금리 인하')
+        self.assertIn('동일 출처',r['evidence_label'])
+        self.assertLessEqual(r['score'],75)
 if __name__=='__main__': unittest.main()

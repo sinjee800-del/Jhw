@@ -2,7 +2,7 @@ import os, json, importlib, inspect
 import pipeline
 # Streamlit can rerun app.py while retaining the previous imported module.
 # Reload once only when the deployed pipeline does not yet expose the new argument.
-if 'specific' not in inspect.signature(pipeline.candidates_for).parameters:
+if 'specific' not in inspect.signature(pipeline.candidates_for).parameters or not hasattr(pipeline,'followup_queries'):
     importlib.invalidate_caches()
     importlib.reload(pipeline)
 from pipeline import candidates_for, top_picks, work_packet
@@ -18,7 +18,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.1 · 세부 이슈 추천')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.2 · 세부 이슈 교차검색')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -57,7 +57,7 @@ if run:
     elif mode=='실제 네이버 API' and not live: st.error('서버 API 키가 필요합니다.')
     else:
         raw=[]; errors=[]
-        counts={}; own=[]; own_error=None
+        counts={}; own=[]; own_error=None; extra_queries=[]; extra_count=0
         if auto and mode!='예제 데이터':
             try: own=own_blog(blog_id)
             except (ValueError,RuntimeError) as e: own_error=str(e)
@@ -71,7 +71,20 @@ if run:
                     try: raw.extend(client.search('news',q,40)['items'])
                     except (RuntimeError,KeyError,TypeError) as e: errors.append(f'{q}: {e}')
             items=news_items(raw)
-        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts,'own':own,'own_error':own_error,'blog_id':blog_id}
+            if hasattr(pipeline,'followup_queries') and 'specific' in inspect.signature(candidates_for).parameters:
+                initial_count=len(items)
+                first=candidates_for(items,queries,lines(posts),own,now(),specific=True)
+                extra_queries=pipeline.followup_queries(first,asof=now())
+                if extra_queries:
+                    with st.spinner('단일 기사 후보 최대 5개 추가 검색 중'):
+                        for q in extra_queries:
+                            try:
+                                more=client.search('news',q,20)['items']
+                                raw.extend(x for x in more if pipeline.followup_matches(clean(x.get('title')), [q]))
+                            except (RuntimeError,KeyError,TypeError) as e: errors.append(f'추가 검색 {q}: {e}')
+                    items=news_items(raw)
+                    extra_count=len(items)-initial_count
+        st.session_state['radar']={'mode':mode,'items':items,'queries':queries,'errors':errors,'asof':now(),'counts':counts,'own':own,'own_error':own_error,'blog_id':blog_id,'extra_queries':extra_queries,'extra_count':extra_count}
 current_candidates=[]
 if 'radar' in st.session_state:
     d=st.session_state['radar']; items=d['items']; asof=d['asof']
@@ -100,7 +113,9 @@ if 'radar' in st.session_state:
         st.subheader('② 오늘의 추천 글감')
         demo_mode=d['mode']=='예제 데이터'
         st.caption(f"수집 기준: {asof:%Y-%m-%d %H:%M} KST · {d['mode']}")
-        if specific: st.caption('세부 이슈 모드: 기사 제목에 함께 등장한 대상·행동을 추천합니다. AI·경제 같은 넓은 검색어는 추천 제목으로 사용하지 않습니다.')
+        if specific:
+            st.caption('세부 이슈 모드: 기사 제목의 대상·행동을 보존하고 단일 기사 후보를 최대 5개 추가 검색합니다. 검색 결과는 사실 확인이 아닙니다.')
+            if d.get('extra_queries'): st.caption(f"추가 검색 {len(d['extra_queries'])}개 · 관련 표본 {d.get('extra_count',0)}건 추가")
         if demo_mode: st.warning('가상 예제입니다. 실제 이슈로 발행하지 마세요.')
         if d.get('errors'): st.warning('일부 출처 수집 실패 — 추천 표본이 제한됩니다.')
         if d.get('own_error'): st.warning('최근 글 자동 중복 검사를 완료하지 못했습니다. 직접 입력한 제목도 확인하세요.')
@@ -115,7 +130,8 @@ if 'radar' in st.session_state:
             for i,row in enumerate(picks,1):
                 with st.container(border=True):
                     st.write(f"{i}위 · {row['keyword']} · {row['priority']}점")
-                    st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 48시간 {row['total']}건")
+                    st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 48시간 {row['total']}건 · 출처 {row['hosts']}개")
+                    if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
                     st.progress(row['priority']/100)
                     if row.get('evidence_label'): st.caption(row['evidence_label'])
                     if row['momentum']: st.caption('뉴스 증가 신호: '+row['momentum']['label'])
@@ -142,6 +158,7 @@ if 'radar' in st.session_state:
                 st.markdown('**'+r['keyword'].replace('*','')+'**  ·  기획점수 '+str(r['score'])+'/100')
                 st.progress(r['score']/100)
                 st.caption(f'6시간 {r["recent"]}건 | 48시간 {r["total"]}건 | 출처 도메인 {r["hosts"]}개'+(' | 기존 글 중복 의심' if r['duplicate'] else ''))
+                if r.get('source_title'): st.caption('원문 제목: '+r['source_title'])
                 if r.get('evidence_label'): st.caption(r['evidence_label'])
                 with st.expander('검색 결과 및 확인 근거'):
                     for j,a in enumerate(r['articles'][:6],1):

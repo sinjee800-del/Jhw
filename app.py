@@ -1,4 +1,5 @@
 import os, json, importlib, inspect
+from datetime import timedelta
 import recommend
 import pipeline
 # Streamlit may keep imported modules across updates. Reload dependencies
@@ -20,7 +21,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.3 · 신규 글감 및 후속 이슈 분리')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.4 · 크리에이터 어드바이저 검색어 분석')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -28,7 +29,7 @@ def secret(name):
     except Exception: return os.getenv(name,'')
 with st.sidebar:
     st.header('운영 메뉴')
-    page=st.radio('화면 모드',['오늘의 통합 작업실','상세 분석 도구'],key='workspace_mode')
+    page=st.radio('화면 모드',['오늘의 통합 작업실','크리에이터 어드바이저 분석','상세 분석 도구'],key='workspace_mode')
     st.header('연동 설정')
     kid=secret('NAVER_CLIENT_ID'); sk=secret('NAVER_CLIENT_SECRET')
     live=bool(kid and sk)
@@ -40,6 +41,101 @@ with st.sidebar:
     st.link_button('크리에이터 어드바이저','https://creator-advisor.naver.com/naver_blog/jhw93_/trends')
     st.caption('크리에이터 어드바이저 로그인 통계와 직접 연결되지 않습니다.')
 client=Hub(kid,sk)
+if page=='크리에이터 어드바이저 분석':
+    from advisor import parse_advisor, collect_advisor
+    st.header('크리에이터 어드바이저 분석')
+    st.caption('인기 유입 검색어를 직접 입력하면 뉴스와 검색 추이, 기존 블로그 글을 비교합니다. 네이버 로그인 통계를 자동으로 가져오지 않습니다.')
+    st.link_button('크리에이터 어드바이저 트렌드 열기','https://creator-advisor.naver.com/naver_blog/jhw93_/trends',use_container_width=True)
+    advisor_text=st.text_area('인기 유입 검색어 (한 줄에 하나, 최대 10개)',
+        placeholder='대학 등록금 인상\n공공기관 지방 이전\n국민연금 인상',height=180,key='advisor_input')
+    input_date=st.date_input('어드바이저 화면 기준일',value=now().date()-timedelta(days=1),max_value=now().date(),key='advisor_date')
+    with st.expander('분석 설정'):
+        advisor_period=st.radio('데이터랩 조회 기간',[7,15,30],index=1,horizontal=True,key='advisor_period')
+        advisor_mobile=st.checkbox('모바일 검색만 비교',key='advisor_mobile')
+        advisor_auto=st.checkbox('내 블로그 공개 RSS 제목과 중복 검사',value=True,key='advisor_auto')
+        advisor_blog=st.text_input('블로그 ID','jhw93_',disabled=not advisor_auto,key='advisor_blog')
+        advisor_old=st.text_area('추가로 비교할 기존 글 제목 또는 핵심 키워드 (한 줄에 하나)',height=90,key='advisor_old')
+    st.caption('최대 뉴스 검색 10회 + 데이터랩 조회 2회. API 이용 요금 및 한도가 적용될 수 있습니다.')
+    if st.button('인기 검색어 분석 시작',type='primary',use_container_width=True,key='advisor_run'):
+        st.session_state.pop('advisor_result',None)
+        if mode!='실제 네이버 API' or not live:
+            st.error('사이드바에서 실제 네이버 API 모드를 선택하고 API 키를 설정하세요.')
+        else:
+            try:
+                keys=parse_advisor(advisor_text)
+                own=[]; own_error=None
+                if advisor_auto:
+                    try: own=own_blog(advisor_blog)
+                    except (ValueError,RuntimeError) as e: own_error=str(e)
+                with st.spinner('관련 뉴스·데이터랩·기존 글 비교 중'):
+                    result=collect_advisor(client,keys,lines(advisor_old),own,advisor_period,advisor_mobile)
+                result.update(input_date=input_date,blog_id=advisor_blog,own_error=own_error,own_enabled=advisor_auto)
+                st.session_state['advisor_result']=result
+            except ValueError as e: st.error(str(e))
+    result=st.session_state.get('advisor_result')
+    if result:
+        st.caption(f"어드바이저 입력 기준일: {result['input_date']} · 뉴스 수집: {result['asof']:%Y-%m-%d %H:%M} KST")
+        st.caption(f"입력 {len(result['keywords'])}개 · 최근 48시간 관련 기사 표본 {result['total']}건 · 기존 글 RSS {result['own_count']}개")
+        if result['own_error']: st.warning(result['own_error'])
+        if not result['own_count']: st.caption('최근 글 RSS 표본이 없습니다. 직접 입력 제목만 반영되며 전체 블로그 중복 검사는 아닙니다.')
+        for error in result['errors']: st.warning(error)
+        st.subheader('검색어별 분석')
+        st.caption('입력 순서로 표시합니다. 데이터랩은 최근 완료일 기준 상대 지수이며, 어드바이저 유입 수·검색 순위가 아닙니다. 서로 다른 조회 그룹의 지수는 직접 비교하지 않습니다.')
+        for i,k in enumerate(result['keywords'],1):
+            articles=result['articles'][k]; trend=result['trends'].get(k)
+            with st.container(border=True):
+                st.write(f'{i}. {k}')
+                st.caption(f"{result['status'][k]} · 최근 48시간 관련 기사 {len(articles)}건 · 출처 {len({a['host'] for a in articles if a['host']})}개")
+                if trend:
+                    delta=trend['delta']
+                    st.caption(f"데이터랩 {trend['date']} · 지수 {trend['latest']:.1f}/100 · 조회 그룹 {trend['batch']}"+(f" · 이전 최대 7일 평균 대비 {delta:+.1f}p" if delta is not None else ''))
+                else: st.caption('데이터랩 조회값 없음')
+                if articles:
+                    with st.expander('관련 기사 원문'):
+                        for j,a in enumerate(sorted(articles,key=lambda a:a['date'],reverse=True)[:5],1):
+                            st.write(a['title'])
+                            st.caption(f"{a['date']:%m/%d %H:%M} KST · {a['host']}")
+                            if safe_url(a['url']): st.link_button(f'{i}-{j} 원문 열기',a['url'])
+                elif result['status'][k]=='조회 완료': st.caption('최근 관련 뉴스 표본 없음 — 검색 수요가 없다는 뜻은 아닙니다.')
+        st.subheader('신규 추천 글감 TOP 10')
+        st.caption('기사 기획점수 기반입니다. 데이터랩 그룹별 지수나 입력 순위를 실제 유입 횟수로 간주하지 않습니다.')
+        if not result['picks']: st.info('신규 글감 후보가 충분하지 않습니다. 입력 검색어나 조회 오류를 확인하세요.')
+        for i,row in enumerate(result['picks'],1):
+            with st.container(border=True):
+                st.write(f"{i}위 · {row.get('display_topic',row['keyword'])} · {row['priority']}점")
+                st.caption(f"{row['category']} · 최근 48시간 {row['total']}건 · 출처 {row['hosts']}개")
+                if row.get('advisor_keywords'): st.caption('연관 입력 검색어: '+', '.join(row['advisor_keywords']))
+                if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
+                st.progress(row['priority']/100)
+                if row.get('evidence_label'): st.caption(row['evidence_label'])
+        if result['followups']:
+            st.subheader('기존 글 후속 검토')
+            st.caption('기존 글과 같은 사건일 수 있으므로 새로 확인된 사실이 있을 때만 작성하세요.')
+            for i,row in enumerate(result['followups'],1):
+                with st.container(border=True):
+                    st.write(row.get('display_topic',row['keyword']))
+                    if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
+                    for title in row['duplicate'][:3]: st.write('비교할 글: '+title)
+                    for j,p in enumerate(row.get('related',[])[:3],1):
+                        if safe_url(p.get('url','')): st.link_button(f'후속 {i}-{j} 기존 글 열기',p['url'])
+        choices={r['keyword']:r for r in result['picks']+result['followups']}
+        if choices:
+            st.subheader('원문 확인 및 글 작성 작업지')
+            selected=st.selectbox('작성 주제 선택',list(choices),format_func=lambda k: ('[후속 검토] ' if choices[k].get('followup_review') else '[신규] ')+choices[k].get('display_topic',k),key='advisor_topic')
+            pick=choices[selected]
+            for j,a in enumerate(audit(pick['articles'],result['asof'])[:8],1):
+                st.write(a['title']); st.caption(a['kind']+' · '+a['date_label'])
+                if safe_url(a['url']): st.link_button(f'작성 자료 {j} 원문',a['url'])
+            facts=st.text_area('원문 확인 메모',key=f"advisor_facts_{result['asof'].isoformat()}_{selected}")
+            chapters=st.select_slider('챕터 수',options=list(range(3,16)),value=7,key='advisor_chapters')
+            packet=work_packet(pick,result['asof'],facts,chapters,False,result['blog_id'])
+            st.warning('원문에서 사실·수치·기존 글과 달라진 내용을 확인한 후 발행하세요.')
+            with st.expander('글 작성 요청문 미리보기'): st.code(packet,language=None)
+            st.download_button('원고 작업지 저장',packet,file_name='market_insight_advisor_packet.md',mime='text/markdown',key='advisor_packet')
+        if st.button('어드바이저 분석 결과 지우기',key='advisor_clear'):
+            st.session_state.pop('advisor_result',None)
+            st.rerun()
+    st.stop()
 if page=='오늘의 통합 작업실':
     st.subheader('오늘의 통합 작업실')
     st.caption('이슈 수집 → 중복 검사 → 신규 TOP 5 / 후속 검토 → 원문 확인 → 원고 작업지 저장. 상세 기능은 사이드바에서 선택하세요.')

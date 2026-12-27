@@ -1,4 +1,10 @@
-import os, json
+import os, json, importlib, inspect
+import pipeline
+# Streamlit can rerun app.py while retaining the previous imported module.
+# Reload once only when the deployed pipeline does not yet expose the new argument.
+if 'specific' not in inspect.signature(pipeline.candidates_for).parameters:
+    importlib.invalidate_caches()
+    importlib.reload(pipeline)
 from pipeline import candidates_for, top_picks, work_packet
 from verification import audit, worksheet, CHECKS
 from momentum import signals
@@ -85,6 +91,9 @@ if 'radar' in st.session_state:
             for j,p in enumerate(own,1):
                 st.write(p['title']); st.link_button(f'기존 글 {j}',p['url'])
     specific=d['mode']=='실제 네이버 API'
+    if 'specific' not in inspect.signature(candidates_for).parameters:
+        st.error('업데이트 적용 중입니다. Manage app → Reboot app으로 재시작한 후 다시 수집해 주세요.')
+        st.stop()
     results=candidates_for(items,d['queries'],lines(posts),own,asof,specific=specific)
     current_candidates=results
     if page=='오늘의 통합 작업실':

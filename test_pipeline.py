@@ -1,7 +1,8 @@
 import unittest
 from engine import now,demo
 from datetime import timedelta
-from pipeline import candidates_for,top_picks,work_packet
+from recommend import category
+from pipeline import candidates_for,top_picks,work_packet,followup_queries,followup_matches
 class PipelineTests(unittest.TestCase):
     def test_demo(self):
         items=demo(); t=now()
@@ -70,4 +71,38 @@ class PipelineTests(unittest.TestCase):
         r=next(r for r in rows if r['keyword']=='한국은행 금리 인하')
         self.assertIn('동일 출처',r['evidence_label'])
         self.assertLessEqual(r['score'],75)
+    def test_complete_subject_and_followup(self):
+        t=now()
+        titles=[
+            ('지역 상공계 "공공기관 12곳 울산 이전 확정 환영"','a.example'),
+            ('공제회 지방이전 반발하는 이유','b.example'),
+            ('농축협 무이자자금 5099억원 지원','c.example'),
+            ('AI 연말정산 기능 도입','d.example'),
+            ('거래소 289 BTC 순유입','e.example'),
+        ]
+        items=[dict(title=name,url=f'https://{host}/{i}',host=host,date=t-timedelta(minutes=i))
+               for i,(name,host) in enumerate(titles)]
+        rows=candidates_for(items,['경제'],[],[],t,specific=True)
+        picks=top_picks(rows,asof=t)
+        keys=[r['keyword'] for r in picks]
+        self.assertIn('공공기관 12곳 울산 이전 확정',keys)
+        self.assertNotIn('12곳 울산 이전 확정',keys)
+        self.assertIn('공제회 지방이전 반발',keys)
+        self.assertEqual(category('공공기관 12곳 울산 이전 확정'),'고용·정책')
+        self.assertEqual(category('거래소 289 BTC 순유입'),'금융·시장')
+        self.assertTrue(all(p['momentum'] is None for p in picks))
+        q=followup_queries(rows,asof=t)
+        self.assertIn('공공기관 울산 이전 확정',q)
+        self.assertLessEqual(len(q),5)
+        self.assertTrue(followup_matches('울산 공공기관 12곳 이전 확정','공공기관 울산 이전 확정'.split('|')))
+        self.assertFalse(followup_matches('공공기관 서울 이전 검토',['공공기관 울산 이전 확정']))
+        extra=dict(title='울산 공공기관 12곳 이전 확정',url='https://other.example/1',host='other.example',date=t)
+        conflicting=dict(title='울산 공공기관 15곳 이전 확정',url='https://third.example/1',host='third.example',date=t)
+        results=candidates_for(items+[extra,conflicting],['경제'],[],[],t,specific=True)
+        exact=next(r for r in results if r['keyword']=='공공기관 12곳 울산 이전 확정')
+        self.assertEqual(exact['hosts'],2)
+        self.assertEqual(exact['total'],2)
+        self.assertIn('공공기관 12곳',exact['source_title'])
+        self.assertNotIn(conflicting,exact['articles'])
+        self.assertGreater(exact['score'],36)
 if __name__=='__main__': unittest.main()

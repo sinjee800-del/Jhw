@@ -1,7 +1,7 @@
 """Shared editorial pipeline for quick and detailed modes."""
 import re
 from collections import defaultdict
-from engine import keywords_from, rank, normalize, now, DEFAULT, STOP
+from engine import keywords_from, rank, normalize, now, DEFAULT, STOP, published_match
 from editorial import near_posts
 from recommend import recommendations
 from momentum import signals
@@ -17,17 +17,55 @@ _CONTEXT_SKIP=_BROAD|_FILLER|set('급등 급락 상승 하락 반등 증가 감�
 _TOKEN=re.compile(r'[가-힣A-Za-z0-9]+(?:[-·][가-힣A-Za-z0-9]+)*')
 _SEGMENT=re.compile(r'[,，:：;；!?？！…|/\[\](){}「」『』“”‘’"\n]+|\s+[—–-]\s+')
 
+def _event_base(word):
+    for v in sorted(_EVENT,key=len,reverse=True):
+        if word==v or (word.startswith(v) and word[len(v):] in ('에','은','는','이','가','을','를','도','로','하며','하고','했다','한다','된다','될','한','하는','키로','까지','부터')):
+            return v
+    return None
+
 def _event(word):
-    return any(word==v or (word.startswith(v) and len(word)>len(v) and word[len(v):] in ('에','은','는','이','가','을','를','도','로','하며','하고','했다','한다','된다','될','한','하는','키로','까지','부터','설','안','법','금','률','액','여부')) for v in _EVENT)
+    return _event_base(word) is not None
 
 def _specific_phrase(words):
-    if not 2<=len(words)<=4 or any(w in _FILLER for w in words):
+    if not 2<=len(words)<=6 or any(w in _FILLER for w in words):
         return False
-    if not _event(words[-1]):
+    if not _event(words[-1]) or re.match(r'^\d',words[0]):
         return False
-    # A concrete company/person/institution, product, policy detail or qualifier
-    # must precede the action. Generic "AI 상승" and "경제 발표" are excluded.
-    return any(w not in _CONTEXT_SKIP and not _event(w) and len(w)>=2 and not w.isdigit() for w in words[:-1])
+    # Exclude dangling verbs/adjectives at the start of a clipped label.
+    if words[0].endswith(('하는','되는','굴리는','나서는','나선','앞둔','앞두고')):
+        return False
+    return any(w not in _CONTEXT_SKIP and not _event(w) and len(w)>=2 and not re.match(r'^\d',w) for w in words[:-1])
+
+def _word_key(w):
+    return normalize(_event_base(w) or w)
+
+def _topic_words(keyword):
+    return {_word_key(w) for w in _TOKEN.findall(keyword) if _word_key(w)}
+
+def _headline_words(title):
+    tokens=_TOKEN.findall(title)
+    available={_word_key(w) for w in tokens}
+    for w in tokens:
+        # Handle common Korean postpositions without stripping ambiguous nouns.
+        for suffix in ('에서는','에서','으로','에게','까지','부터','와','과','은','는','이','가','을','를','의','도'):
+            if w.endswith(suffix) and len(w)>len(suffix)+1:
+                available.add(_word_key(w[:-len(suffix)]))
+    return available
+
+def _headline_matches(keyword,title):
+    """All topic terms including numeric tokens must occur; order may differ."""
+    required=_topic_words(keyword)
+    return bool(required) and required.issubset(_headline_words(title))
+
+def _score_specific(keyword,evidence,old_titles,asof):
+    matched=sorted(evidence,key=lambda a:a['date'],reverse=True)
+    recent=sum((asof-a['date']).total_seconds()<=21600 for a in matched)
+    older=sum(21600<(asof-a['date']).total_seconds()<=86400 for a in matched)
+    hosts=len({a.get('host') for a in matched if a.get('host')})
+    duplicate=published_match(keyword,old_titles)
+    score=min(40,recent*8)+min(20,len(matched)*3)+min(20,hosts*5)+(20 if recent and recent*3>older else 0)
+    if duplicate: score=max(0,score-35)
+    return dict(keyword=keyword,score=score,recent=recent,older=older,total=len(matched),hosts=hosts,duplicate=duplicate,articles=matched)
 
 def specific_topics(items, posts, own, asof):
     grouped=defaultdict(dict)
@@ -38,30 +76,40 @@ def specific_topics(items, posts, own, asof):
         for segment in _SEGMENT.split(a.get('title','')):
             tokens=_TOKEN.findall(segment)
             for end in range(1,len(tokens)):
-                if not _event(tokens[end]): continue
-                for n in range(2,min(4,end+1)+1):
-                    words=tokens[end-n+1:end+1]
+                action=_event_base(tokens[end])
+                if not action: continue
+                for n in range(2,min(6,end+1)+1):
+                    words=tokens[end-n+1:end]+[action]
                     if not _specific_phrase(words): continue
                     phrase=' '.join(words)
-                    if len(phrase)>60: continue
+                    if len(phrase)>75: continue
                     key=normalize(phrase)
                     grouped[key][aid]=a
                     labels.setdefault(key,phrase)
-    # Multi-domain and recent evidence first. Limit expensive title comparisons.
+    # Prioritize supported phrases, keeping enough single-article candidates
+    # for a bounded follow-up search. No invented entity names.
     def evidence_order(key):
         articles=list(grouped[key].values())
         return (-len({a.get('host') for a in articles if a.get('host')}),
                 -sum((asof-a['date']).total_seconds()<=21600 for a in articles),
-                -len(articles),-len(labels[key].split()),key)
-    keys=sorted(grouped,key=evidence_order)[:100]
+                -len(articles),-len(labels[key].split()),
+                -max(a['date'].timestamp() for a in articles),key)
+    keys=sorted(grouped,key=evidence_order)[:150]
     rows=[]
     old_titles=list(posts)+[p['title'] for p in own]
+    indexed=[(a.get('url') or normalize(a.get('title','')),a,_headline_words(a.get('title',''))) for a in items]
     for key in keys:
-        keyword=labels[key]; evidence=list(grouped[key].values())
-        row=rank(evidence,[keyword],old_titles,asof)[0]
-        if not row['total']: continue
+        keyword=labels[key]; evidence=dict(grouped[key])
+        # Related headlines may use a different word order. Keep numbers
+        # exact; coverage of a general topic does not corroborate a specific count.
+        required=_topic_words(keyword)
+        for aid,a,available in indexed:
+            if aid and aid not in evidence and required and required.issubset(available):
+                evidence[aid]=a
+        row=_score_specific(keyword,list(evidence.values()),old_titles,asof)
         row['specific']=True
         row['specificity']=len(keyword.split())
+        row['source_title']=next(iter(grouped[key].values()))['title']
         if row['total']==1:
             row['score']=min(row['score'],55)
             row['evidence_label']='단일 기사 · 추가 출처 확인 필요'
@@ -69,10 +117,22 @@ def specific_topics(items, posts, own, asof):
             row['score']=min(row['score'],75)
             row['evidence_label']='동일 출처 내 복수 기사 · 교차 확인 필요'
         else:
-            row['evidence_label']='복수 도메인 기사 · 독립 취재 여부 확인 필요'
+            row['evidence_label']='복수 도메인 유사 제목 · 사실과 독립 취재 여부 확인 필요'
         rows.append(row)
     return rows
 
+def followup_queries(rows,asof=None,limit=5):
+    queries=[]
+    for row in top_picks(rows,asof=asof,limit=limit):
+        if row['hosts']>=2: continue
+        # Drop numerical filters for lookup only. The evidence match retains
+        # original numbers and never treats a different count as confirmation.
+        query=' '.join(w for w in _TOKEN.findall(row['keyword']) if not re.match(r'^\d',w))
+        if len(query.split())>=2 and query not in queries: queries.append(query)
+    return queries[:limit]
+
+def followup_matches(title,queries):
+    return any(_headline_matches(q,title) for q in queries)
 
 def candidates_for(items, queries, posts, own, asof=None, specific=False):
     asof=asof or now()
@@ -96,7 +156,7 @@ def top_picks(rows, traffic=(), asof=None, limit=5):
     """Filter redundant recommendations sharing most of their article evidence."""
     ranked=recommendations(rows,traffic,True)
     if any(r.get('specific') for r in ranked):
-        ranked.sort(key=lambda r:(-r['priority'],-r['base_score'],-r.get('specificity',0),-r['recent'],r['keyword']))
+        ranked.sort(key=lambda r:(-r['priority'],-r['base_score'],-r['hosts'],-r.get('specificity',0),-max(a['date'].timestamp() for a in r['articles']),r['keyword']))
     picked=[]
     for row in ranked:
         ids=article_ids(row)
@@ -106,10 +166,10 @@ def top_picks(rows, traffic=(), asof=None, limit=5):
         for prior in picked:
             old=article_ids(prior); other=normalize(prior['keyword'])
             overlap=len(ids & old)/len(ids | old) if ids | old else 0
-            if overlap>=.7 or ((key in other or other in key) and overlap>=.4):
+            if overlap>=.7 or ((key in other or other in key) and overlap>=.4) or (row.get('specific') and _topic_words(row['keyword']).issubset(_topic_words(prior['keyword'])) and overlap>=.4):
                 redundant=True; break
         if redundant: continue
-        sig=signals([row],asof,6)
+        sig=signals([row],asof,6) if not row.get('specific') or row['total']>=2 else []
         picked.append(dict(row,momentum=sig[0] if sig else None))
         if len(picked)>=limit: break
     return picked

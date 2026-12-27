@@ -12,7 +12,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.0')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.1 · 세부 이슈 추천')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -84,12 +84,14 @@ if 'radar' in st.session_state:
         with st.expander(f'내 블로그 최근 공개 글 {len(own)}개'):
             for j,p in enumerate(own,1):
                 st.write(p['title']); st.link_button(f'기존 글 {j}',p['url'])
-    results=candidates_for(items,d['queries'],lines(posts),own,asof)
+    specific=d['mode']=='실제 네이버 API'
+    results=candidates_for(items,d['queries'],lines(posts),own,asof,specific=specific)
     current_candidates=results
     if page=='오늘의 통합 작업실':
         st.subheader('② 오늘의 추천 글감')
         demo_mode=d['mode']=='예제 데이터'
         st.caption(f"수집 기준: {asof:%Y-%m-%d %H:%M} KST · {d['mode']}")
+        if specific: st.caption('세부 이슈 모드: 기사 제목에 함께 등장한 대상·행동을 추천합니다. AI·경제 같은 넓은 검색어는 추천 제목으로 사용하지 않습니다.')
         if demo_mode: st.warning('가상 예제입니다. 실제 이슈로 발행하지 마세요.')
         if d.get('errors'): st.warning('일부 출처 수집 실패 — 추천 표본이 제한됩니다.')
         if d.get('own_error'): st.warning('최근 글 자동 중복 검사를 완료하지 못했습니다. 직접 입력한 제목도 확인하세요.')
@@ -106,6 +108,7 @@ if 'radar' in st.session_state:
                     st.write(f"{i}위 · {row['keyword']} · {row['priority']}점")
                     st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 48시간 {row['total']}건")
                     st.progress(row['priority']/100)
+                    if row.get('evidence_label'): st.caption(row['evidence_label'])
                     if row['momentum']: st.caption('뉴스 증가 신호: '+row['momentum']['label'])
             chosen_quick=st.selectbox('작성할 추천 주제',[r['keyword'] for r in picks],key='quick_topic')
             pick=next(r for r in picks if r['keyword']==chosen_quick)
@@ -130,6 +133,7 @@ if 'radar' in st.session_state:
                 st.markdown('**'+r['keyword'].replace('*','')+'**  ·  기획점수 '+str(r['score'])+'/100')
                 st.progress(r['score']/100)
                 st.caption(f'6시간 {r["recent"]}건 | 48시간 {r["total"]}건 | 출처 도메인 {r["hosts"]}개'+(' | 기존 글 중복 의심' if r['duplicate'] else ''))
+                if r.get('evidence_label'): st.caption(r['evidence_label'])
                 with st.expander('검색 결과 및 확인 근거'):
                     for j,a in enumerate(r['articles'][:6],1):
                         st.write(a['title']); st.caption(f'{a["date"]:%m/%d %H:%M} KST · {a["host"]}')

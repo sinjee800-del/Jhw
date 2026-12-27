@@ -1,4 +1,5 @@
 import os, json, importlib, inspect
+from html import escape
 from datetime import timedelta
 import recommend
 import pipeline
@@ -21,22 +22,32 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown("""<style>
-.stApp{background:#ffffff;color:#233246}
-[data-testid="stHeader"]{background:#ffffff}
-.block-container{max-width:880px;padding-top:2.6rem;padding-bottom:3rem}
-h1,h2,h3{color:#172c45!important;letter-spacing:-.035em}
-h1{font-size:clamp(1.65rem,5.5vw,2.25rem)!important;margin-bottom:.25rem}
-h2{font-size:1.4rem!important}
-[data-testid="stCaptionContainer"]{color:#667688}
-[data-testid="stVerticalBlockBorderWrapper"]{border-color:#dce5ed!important;border-radius:12px!important}
-[data-testid="stRadio"] [role="radiogroup"]{flex-wrap:wrap;gap:.35rem .8rem}
+.stApp{background:#f3f4f0;color:#26343e}
+[data-testid="stHeader"]{background:#f3f4f0}
+.block-container{max-width:840px;padding-top:2.45rem;padding-bottom:3rem}
+h1,h2,h3{color:#233746!important;letter-spacing:-.025em}
+h1{font-size:clamp(1.6rem,5vw,2.05rem)!important;margin-bottom:.15rem}
+h2{font-size:1.3rem!important}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p,[data-testid="stCaptionContainer"] span{color:#455560!important;opacity:1!important;font-size:.88rem!important;line-height:1.5!important}
+[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stVerticalBlock"][data-testid="stVerticalBlockBorderWrapper"]{border-color:#d8ded8!important;border-radius:12px!important;background:#fafbf8}
+[data-testid="stRadio"] [role="radiogroup"]{flex-wrap:wrap;gap:.25rem .65rem}
 [data-testid="stRadio"] label{min-height:38px}
-[data-testid="stSidebar"]{background:#f5f8fa}
+[data-testid="stSidebar"]{background:#e9ede7}
 [data-testid="stButton"] button,[data-testid="stDownloadButton"] button{min-height:44px;border-radius:9px}
-@media(max-width:600px){.block-container{padding-left:1.1rem;padding-right:1.1rem;padding-top:2.5rem}
-h2{font-size:1.24rem!important}}
+.mi-card{color:#26343e;display:flex;flex-direction:column;gap:.55rem}
+.mi-top{display:flex;align-items:flex-start;gap:.6rem}
+.mi-rank{flex:none;background:#e5ebe5;color:#324c45;font-weight:700;line-height:1.25;padding:.3rem .4rem;border-radius:6px;font-size:.83rem;white-space:nowrap}
+.mi-title{font-size:1.13rem;font-weight:700;line-height:1.4;flex:1;min-width:0;overflow-wrap:anywhere;color:#233746}
+.mi-score{flex:none;white-space:nowrap;font-size:1rem;font-weight:700;line-height:1.45;color:#255e56;background:#e4eee8;padding:.18rem .45rem;border-radius:6px}
+.mi-meta{font-size:.88rem;line-height:1.45;color:#455560;font-weight:500;display:flex;flex-wrap:wrap;gap:.2rem .7rem}
+.mi-source{color:#33434e;background:#edf0e9;border-radius:7px;padding:.55rem .65rem;font-size:.92rem;line-height:1.5;overflow-wrap:anywhere}
+.mi-source-label{display:block;color:#455560;font-size:.76rem;font-weight:700;margin-bottom:.18rem}
+.mi-preview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mi-evidence{font-size:.8rem!important;color:#455560;line-height:1.45}
+@media(max-width:600px){.block-container{padding-left:1rem;padding-right:1rem;padding-top:2.35rem}
+h2{font-size:1.19rem!important}.mi-title{font-size:1.06rem}.mi-meta{gap:.15rem .5rem}}
 </style>""",unsafe_allow_html=True)
-st.caption('MARKET INSIGHT · 키워드 레이더 V2.5')
+st.caption('MARKET INSIGHT · 키워드 레이더 V2.6')
 st.title('마켓 인사이트')
 pages={'오늘의 통합 작업실':'오늘의 글감','크리에이터 어드바이저 분석':'트렌드',
        '내 블로그 성과':'내 블로그','상세 분석 도구':'분석 도구'}
@@ -81,6 +92,33 @@ def show_affinity(row):
             st.caption(f'인기 글 관련: {title} · 입력 조회수 {n:,}회 · {reason}')
     if row.get('traffic_matches') or row.get('post_matches'):
         st.caption(f"가점: 유입 {row.get('affinity',0)}점 · 인기 글 {row.get('post_affinity',0)}점")
+
+def render_recommendation(row,rank,demo_mode=False):
+    """Compact readable summary; full headlines and evidence remain available."""
+    topic=escape(str(row.get('display_topic',row['keyword'])))
+    category=escape(str(row.get('category','기타')))
+    score=int(row['priority'])
+    source=escape(str(row.get('source_title','')))
+    hosts=row.get('hosts',0)
+    evidence='복수 출처 · 사실 확인 필요' if hosts>1 else '동일 출처 · 추가 확인 필요' if hosts==1 else '출처 확인 필요'
+    if row.get('total',0)==1: evidence='단일 기사 · 추가 출처 확인 필요'
+    source_html=f'<div class="mi-source"><span class="mi-source-label">대표 기사</span><span class="mi-preview">{source}</span></div>' if source else ''
+    with st.container(border=True):
+        st.markdown(f'<div class="mi-card"><div class="mi-top"><span class="mi-rank">{rank}위</span><span class="mi-title">{topic}</span><span class="mi-score">{score}점</span></div>'
+                    f'<div class="mi-meta"><span>{category}</span><span>6시간 {int(row.get("recent",0))}건</span><span>48시간 {int(row.get("total",0))}건</span><span>출처 {int(row.get("hosts",0))}개</span></div>'
+                    f'{source_html}<div class="mi-evidence">{evidence}</div></div>',unsafe_allow_html=True)
+        with st.expander('기사 및 평가 근거'):
+            if row.get('source_title'): st.write(row['source_title'])
+            if row.get('advisor_keywords'): st.caption('연관 입력 검색어: '+', '.join(row['advisor_keywords']))
+            show_affinity(row)
+            if row.get('evidence_label'): st.caption(row['evidence_label'])
+            if row.get('momentum'): st.caption('뉴스 증가 신호: '+row['momentum']['label'])
+            st.caption('기획점수는 검색량이나 조회수 예측이 아니며, 기사 제목만으로 사실이 확인되는 것은 아닙니다.')
+            for j,a in enumerate(row.get('articles',[])[:3],1):
+                st.write(a['title'])
+                url=safe_url(a.get('url',''))
+                if url and not demo_mode:
+                    st.link_button(f'{rank}위 기사 {j} 원문',url)
 
 if page=='내 블로그 성과':
     if st.session_state.pop('performance_reset',False):
@@ -196,14 +234,7 @@ if page=='크리에이터 어드바이저 분석':
         st.caption('뉴스 기획점수와 선택한 내 블로그 입력 성과를 반영합니다. 데이터랩 지수나 입력 순위를 실제 유입 횟수로 간주하지 않습니다.')
         if not advisor_picks: st.info('신규 글감 후보가 충분하지 않습니다. 입력 검색어나 조회 오류를 확인하세요.')
         for i,row in enumerate(advisor_picks,1):
-            with st.container(border=True):
-                st.write(f"{i}위 · {row.get('display_topic',row['keyword'])} · {row['priority']}점")
-                st.caption(f"{row['category']} · 최근 48시간 {row['total']}건 · 출처 {row['hosts']}개")
-                if row.get('advisor_keywords'): st.caption('연관 입력 검색어: '+', '.join(row['advisor_keywords']))
-                if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
-                st.progress(row['priority']/100)
-                show_affinity(row)
-                if row.get('evidence_label'): st.caption(row['evidence_label'])
+            render_recommendation(row,i)
         if result['followups']:
             st.subheader('기존 글 후속 검토')
             st.caption('기존 글과 같은 사건일 수 있으므로 새로 확인된 사실이 있을 때만 작성하세요.')
@@ -324,14 +355,7 @@ if 'radar' in st.session_state:
         else:
             st.caption('뉴스 기획점수와 선택한 내 블로그 입력 성과에 따른 추천입니다. 실제 검색량이나 조회수 예측이 아닙니다.')
             for i,row in enumerate(picks,1):
-                with st.container(border=True):
-                    st.write(f"{i}위 · {row.get('display_topic',row['keyword'])} · {row['priority']}점")
-                    st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 48시간 {row['total']}건 · 출처 {row['hosts']}개")
-                    if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
-                    st.progress(row['priority']/100)
-                    show_affinity(row)
-                    if row.get('evidence_label'): st.caption(row['evidence_label'])
-                    if row['momentum']: st.caption('뉴스 증가 신호: '+row['momentum']['label'])
+                render_recommendation(row,i,demo_mode)
         if followups:
             st.subheader('기존 글 후속 이슈')
             st.caption('기존 공개 글 또는 직접 입력 제목과 관련된 이슈입니다. 새 사실이 확인된 것은 아닙니다.')

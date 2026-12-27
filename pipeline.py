@@ -7,6 +7,8 @@ from recommend import recommendations
 from momentum import signals
 from verification import audit, worksheet, CHECKS
 
+PIPELINE_VERSION = 23
+
 
 # Specific news topics: contiguous headline phrases with an action and context,
 # not an invented event or estimated search volume.
@@ -134,6 +136,57 @@ def followup_queries(rows,asof=None,limit=5):
 def followup_matches(title,queries):
     return any(_headline_matches(q,title) for q in queries)
 
+# Narrow actor + event families. These identify related coverage, not identical
+# facts, and intentionally do not match generic "relocation" across actors.
+_EVENT_FAMILIES=(
+    ('공공기관 이전',('공공기관',),('이전',)),
+    ('한국은행 이전',('한국은행','한은'),('이전',)),
+    ('대학 등록금',('대학','대학가','사립대','국립대'),('등록금',)),
+    ('조희대 탄핵',('조희대',),('탄핵',)),
+    ('이재명 탄핵',('이재명',),('탄핵',)),
+)
+
+def event_families(title):
+    key=normalize(title)
+    return {name for name,actors,events in _EVENT_FAMILIES
+            if any((bool(re.search(r'(?<![가-힣])한은(?:[은는이가의도에]|(?=[^가-힣]|$))',title)) if a=='한은' else normalize(a) in key) for a in actors)
+            and all(normalize(e) in key for e in events)}
+
+def shared_families(row):
+    evidence=[event_families(a['title']) for a in row.get('articles',[])]
+    return set.intersection(*evidence) if evidence else set()
+
+def topic_display(row, families):
+    """Restore an unambiguous missing actor from the actual evidence."""
+    keyword=row['keyword']
+    if len(families)!=1:
+        return keyword
+    family=next(iter(families))
+    if family=='한국은행 이전' and '이전' in keyword and not any(a in keyword for a in ('한국은행','한은')):
+        return '한국은행 '+keyword
+    if family=='공공기관 이전' and '이전' in keyword:
+        if '공공기관' not in keyword:
+            keyword='공공기관 '+keyword
+        if '2차' not in keyword and all('2차' in normalize(a['title']) for a in row['articles']):
+            keyword='2차 '+keyword
+    return keyword
+
+def followup_picks(rows, asof=None, limit=5):
+    # Related coverage is separate from new-topic priority. Never imply new facts.
+    candidates=recommendations([r for r in rows if r.get('duplicate')],(),False)
+    candidates.sort(key=lambda r:(-r['priority'],-r.get('hosts',0),-r['total'],-r.get('specificity',0),r['keyword']))
+    picked=[]
+    for row in candidates:
+        ids=article_ids(row)
+        families=set(row.get('event_families',[]))
+        if any((families & set(old.get('event_families',[]))) or
+               (ids and len(ids & article_ids(old))/len(ids | article_ids(old))>=.5)
+               for old in picked):
+            continue
+        picked.append(dict(row,momentum=None))
+        if len(picked)>=limit: break
+    return picked
+
 def candidates_for(items, queries, posts, own, asof=None, specific=False):
     asof=asof or now()
     fresh=[a for a in items if a.get('date') and 0 <= (asof-a['date']).total_seconds() <= 48*3600]
@@ -144,9 +197,22 @@ def candidates_for(items, queries, posts, own, asof=None, specific=False):
         rows=rank(fresh,keys,list(posts)+[p['title'] for p in own],asof)
     for row in rows:
         near=near_posts(row['keyword'],own)
-        row['related']=near
-        if near and not row['duplicate']: row['score']=max(0,row['score']-35)
-        row['duplicate']=list(dict.fromkeys(row['duplicate']+[p['title'] for p in near]))
+        families=shared_families(row) if specific else set()
+        row['event_families']=sorted(families)
+        # An underspecified relocation phrase shared by unrelated actors
+        # is not a useful standalone recommendation.
+        partial_families=set().union(*(event_families(a['title']) for a in row['articles'])) if specific else set()
+        row['ambiguous_actor']=bool(not families and partial_families and '이전' in row['keyword']
+             and all(w in {'지방','지역','이전','반발','확정','논란','추진','계획','발표','검토','본격화'} for w in row['keyword'].split()))
+        row['display_topic']=topic_display(row,families)
+        family_titles=[title for title in posts if families & event_families(title)]
+        family_posts=[p for p in own if families & event_families(p['title'])]
+        related={p['title']:p for p in near+family_posts}
+        row['related']=list(related.values())[:5]
+        matches=list(dict.fromkeys(row['duplicate']+list(related)+family_titles))
+        if matches and not row['duplicate']: row['score']=max(0,row['score']-35)
+        row['duplicate']=matches
+        row['followup_review']=bool(matches)
     return sorted(rows,key=lambda r:(-r['score'],-r['recent'],-r['total'],r['keyword']))
 
 def article_ids(row):
@@ -154,7 +220,7 @@ def article_ids(row):
 
 def top_picks(rows, traffic=(), asof=None, limit=5):
     """Filter redundant recommendations sharing most of their article evidence."""
-    ranked=recommendations(rows,traffic,True)
+    ranked=recommendations([r for r in rows if not r.get('ambiguous_actor')],traffic,True)
     if any(r.get('specific') for r in ranked):
         ranked.sort(key=lambda r:(-r['priority'],-r['base_score'],-r['hosts'],-r.get('specificity',0),-max(a['date'].timestamp() for a in r['articles']),r['keyword']))
     picked=[]
@@ -166,7 +232,7 @@ def top_picks(rows, traffic=(), asof=None, limit=5):
         for prior in picked:
             old=article_ids(prior); other=normalize(prior['keyword'])
             overlap=len(ids & old)/len(ids | old) if ids | old else 0
-            if overlap>=.7 or ((key in other or other in key) and overlap>=.4) or (row.get('specific') and _topic_words(row['keyword']).issubset(_topic_words(prior['keyword'])) and overlap>=.4):
+            if (set(row.get('event_families',[])) & set(prior.get('event_families',[])) and overlap>=.2) or overlap>=.7 or ((key in other or other in key) and overlap>=.4) or (row.get('specific') and _topic_words(row['keyword']).issubset(_topic_words(prior['keyword'])) and overlap>=.4):
                 redundant=True; break
         if redundant: continue
         sig=signals([row],asof,6) if not row.get('specific') or row['total']>=2 else []
@@ -177,11 +243,15 @@ def top_picks(rows, traffic=(), asof=None, limit=5):
 def work_packet(row, asof, facts='', chapters=10, demo=False, blog_id='jhw93_'):
     review=[] if demo else audit(row.get('articles',[]),asof)
     related=[] if demo else row.get('related',[])
-    body=worksheet(row['keyword'],facts,review,{x:False for x in CHECKS},chapters,related,blog_id)
+    body=worksheet(row.get('display_topic',row['keyword']),facts,review,{x:False for x in CHECKS},chapters,related,blog_id)
     prefix=['# 마켓 인사이트 통합 기획 패킷','',f'수집 기준: {asof.isoformat()}',
             '데이터: 가상 예제 (실제 뉴스 아님)' if demo else '데이터: 수집 표본 (원문 내용 미검증)',
             f"기획 우선순위: {row['priority']}/100 (조회수 예측 아님)",
             f"최근 48시간 표본: {row['total']}건", '']
+    if row.get('followup_review'):
+        prefix+=['기존 주제 후속 검토 — 새 사실이 확인된 경우에만 후속 글 작성.',
+                 '비교할 기존 글: '+ ' / '.join(row['duplicate']),
+                 '기존 글과 달라진 발표·수치·결정·일정을 원문에서 확인할 것.']
     if row.get('momentum'):
         s=row['momentum']; prefix.append(f"뉴스 증가 신호: {s['label']} / 최근 6시간 {s['current']}건, 직전 {s['previous']}건")
     prefix+=['','아래는 발행본이 아닌 검증·작성 요청용 작업지입니다.','']

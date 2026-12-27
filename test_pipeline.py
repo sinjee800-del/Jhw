@@ -2,7 +2,7 @@ import unittest
 from engine import now,demo
 from datetime import timedelta
 from recommend import category
-from pipeline import candidates_for,top_picks,work_packet,followup_queries,followup_matches
+from pipeline import candidates_for,top_picks,work_packet,followup_queries,followup_matches,followup_picks,event_families
 class PipelineTests(unittest.TestCase):
     def test_demo(self):
         items=demo(); t=now()
@@ -105,4 +105,56 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('공공기관 12곳',exact['source_title'])
         self.assertNotIn(conflicting,exact['articles'])
         self.assertGreater(exact['score'],36)
+    def test_related_event_families(self):
+        t=now()
+        headlines=[
+            '2차 공공기관 이전 본격화 전북 갈등 조율',
+            '2차 공공기관 이전 지역별 유치 경쟁',
+            '조국 "한은은 서울은행 아니다" 지방 이전 반발',
+            '한국은행 지방 이전 반발 재확산',
+            '대학 등록금 인상 한도 2.84%',
+            '사립대 대학 등록금 인상 검토',
+            '교직원공제회 지방 이전 반발',
+            '교직원공제회 지방 이전 논란',
+        ]
+        items=[dict(title=title,url=f'https://news{i}.example/1',host=f'news{i}.example',date=t)
+               for i,title in enumerate(headlines)]
+        own=[dict(title='2차 공공기관 지방이전 일정 총정리',url='https://blog.naver.com/jhw93_/123'),
+             dict(title='한국은행 세종 이전 반발 이유 5가지',url='https://blog.naver.com/jhw93_/456')]
+        rows=candidates_for(items,['경제'],[],own,t,specific=True)
+        public=next(r for r in rows if r['keyword']=='공공기관 이전')
+        self.assertTrue(public['duplicate'])
+        self.assertEqual(public['display_topic'],'2차 공공기관 이전')
+        bank=next(r for r in rows if r['keyword']=='한국은행 지방 이전 반발')
+        self.assertTrue(bank['duplicate'])
+        self.assertEqual(bank['related'][0]['url'],own[1]['url'])
+        # Mixed actor titles in an ambiguous cluster are not falsely
+        # classified as a specific bank's relocation.
+        generic=next(r for r in rows if r['keyword']=='지방 이전 반발')
+        self.assertEqual(generic['event_families'],[])
+        self.assertTrue(generic['ambiguous_actor'])
+        credit=next(r for r in rows if r['keyword']=='교직원공제회 지방 이전 반발')
+        self.assertFalse(credit['duplicate'])
+        tuition=next(r for r in rows if r['keyword']=='대학 등록금 인상')
+        self.assertFalse(tuition['duplicate'])
+        picks=top_picks(rows,asof=t,limit=20)
+        self.assertTrue(any('등록금' in r['keyword'] for r in picks))
+        self.assertFalse(any(r.get('ambiguous_actor') for r in picks))
+        self.assertFalse(any(r['event_families']==['공공기관 이전'] for r in picks))
+        reviews=followup_picks(rows,t)
+        self.assertEqual(sum('공공기관 이전' in r['event_families'] for r in reviews),1)
+        self.assertEqual(sum('한국은행 이전' in r['event_families'] for r in reviews),1)
+        self.assertIn('새 사실이 확인된 경우',work_packet(reviews[0],t))
+    def test_event_family_actor_alias_and_manual_title(self):
+        self.assertEqual(event_families('북한은 주민 이전 검토'),set())
+        self.assertEqual(event_families('한은은 지방 이전 반발'),{'한국은행 이전'})
+        self.assertEqual(event_families('공제회 지방 이전 반발'),set())
+        t=now()
+        a=dict(title='한은은 지방 이전 반발',url='https://a.example/1',host='a.example',date=t)
+        rows=candidates_for([a],['경제'],['한국은행 세종 이전 반발 이유'],[],t,specific=True)
+        r=next(r for r in rows if r['keyword']=='지방 이전 반발')
+        self.assertEqual(r['display_topic'],'한국은행 지방 이전 반발')
+        self.assertTrue(r['duplicate'])
+        self.assertEqual(top_picks(rows,asof=t),[])
+        self.assertTrue(followup_picks(rows,t))
 if __name__=='__main__': unittest.main()

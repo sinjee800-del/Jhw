@@ -1,11 +1,13 @@
 import os, json, importlib, inspect
+import recommend
 import pipeline
-# Streamlit can rerun app.py while retaining the previous imported module.
-# Reload once only when the deployed pipeline does not yet expose the new argument.
-if 'specific' not in inspect.signature(pipeline.candidates_for).parameters or not hasattr(pipeline,'followup_queries'):
+# Streamlit may keep imported modules across updates. Reload dependencies
+# before the pipeline so its imported functions agree with the UI version.
+if getattr(recommend,'RECOMMEND_VERSION',0)!=23 or getattr(pipeline,'PIPELINE_VERSION',0)!=23:
     importlib.invalidate_caches()
+    importlib.reload(recommend)
     importlib.reload(pipeline)
-from pipeline import candidates_for, top_picks, work_packet
+from pipeline import candidates_for, top_picks, work_packet, followup_picks
 from verification import audit, worksheet, CHECKS
 from momentum import signals
 from competition import analyze_titles, gap_prompt
@@ -18,7 +20,7 @@ import streamlit as st
 from engine import Hub,DEFAULT,lines,now,news_items,keywords_from,rank,trend_summary,draft_prompt,demo,safe_url
 st.set_page_config(page_title='마켓 인사이트 | 키워드 레이더',page_icon='📡',layout='wide')
 st.markdown('''<style>.stApp{background:#101e32;color:#f4f6fa} [data-testid="stHeader"]{background:#101e32} .stCaption{color:#b8c5d9} .block-container{max-width:1000px;padding-top:2rem} h1,h2,h3{color:#f2d28a!important}</style>''',unsafe_allow_html=True)
-st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.2 · 세부 이슈 교차검색')
+st.caption('MARKET INSIGHT  /  EDITORIAL KEYWORD RADAR  /  V2.3 · 신규 글감 및 후속 이슈 분리')
 st.title('마켓 인사이트 키워드 레이더')
 st.write('뉴스 속 새로운 글감 발견 → 검색 추이 확인 → 중복 확인 → 발행 기획')
 def secret(name):
@@ -40,7 +42,7 @@ with st.sidebar:
 client=Hub(kid,sk)
 if page=='오늘의 통합 작업실':
     st.subheader('오늘의 통합 작업실')
-    st.caption('이슈 수집 → 중복 검사 → 추천 TOP 5 → 원문 확인 → 원고 작업지 저장. 상세 기능은 사이드바에서 선택하세요.')
+    st.caption('이슈 수집 → 중복 검사 → 신규 TOP 5 / 후속 검토 → 원문 확인 → 원고 작업지 저장. 상세 기능은 사이드바에서 선택하세요.')
 with st.expander('① 관심 분야 및 기존 글 설정',expanded='radar' not in st.session_state):
     seeds=st.text_area('검색할 주제 (한 줄에 하나, 최대 10개)','\n'.join(DEFAULT[:10]),height=170)
     posts=st.text_area('이미 발행한 글 제목 또는 핵심 키워드 (한 줄에 하나)',placeholder='젠슨 황 GPU 임대 선언\n2027년 국민연금 인상',height=100)
@@ -110,7 +112,7 @@ if 'radar' in st.session_state:
     results=candidates_for(items,d['queries'],lines(posts),own,asof,specific=specific)
     current_candidates=results
     if page=='오늘의 통합 작업실':
-        st.subheader('② 오늘의 추천 글감')
+        st.subheader('② 오늘의 신규 추천 글감')
         demo_mode=d['mode']=='예제 데이터'
         st.caption(f"수집 기준: {asof:%Y-%m-%d %H:%M} KST · {d['mode']}")
         if specific:
@@ -123,21 +125,43 @@ if 'radar' in st.session_state:
         use_history=st.checkbox('세션의 유입 검색어 분석 반영',value=True,key='quick_history')
         traffic=st.session_state.get('keyword_stats',[]) if use_history else []
         picks=top_picks(results,traffic,asof)
+        followups=[] if demo_mode else followup_picks(results,asof)
         if not picks:
             st.info('추천 조건에 맞는 글감이 없습니다. 수집 결과 또는 기존 글 설정을 확인하세요.')
         else:
             st.caption('기획점수와 기사 중복도에 따른 추천입니다. 실제 검색량이나 조회수 예측이 아닙니다.')
             for i,row in enumerate(picks,1):
                 with st.container(border=True):
-                    st.write(f"{i}위 · {row['keyword']} · {row['priority']}점")
+                    st.write(f"{i}위 · {row.get('display_topic',row['keyword'])} · {row['priority']}점")
                     st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 48시간 {row['total']}건 · 출처 {row['hosts']}개")
                     if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
                     st.progress(row['priority']/100)
                     if row.get('evidence_label'): st.caption(row['evidence_label'])
                     if row['momentum']: st.caption('뉴스 증가 신호: '+row['momentum']['label'])
-            chosen_quick=st.selectbox('작성할 추천 주제',[r['keyword'] for r in picks],key='quick_topic')
-            pick=next(r for r in picks if r['keyword']==chosen_quick)
+        if followups:
+            st.subheader('기존 글 후속 이슈')
+            st.caption('기존 공개 글 또는 직접 입력 제목과 관련된 이슈입니다. 새 사실이 확인된 것은 아닙니다.')
+            for row in followups:
+                with st.container(border=True):
+                    st.write(row.get('display_topic',row['keyword']))
+                    st.caption(f"{row['category']} · 최근 6시간 {row['recent']}건 · 출처 {row['hosts']}개")
+                    if row.get('source_title'): st.caption('원문 제목: '+row['source_title'])
+                    st.caption('기존 글과 비교할 제목')
+                    for title in row['duplicate'][:3]: st.write(title)
+                    for j,p in enumerate(row.get('related',[])[:3],1):
+                        if safe_url(p.get('url','')): st.link_button(f'{row.get("display_topic",row["keyword"])} · 기존 글 {j} 열기',p['url']) 
+                    st.caption('달라진 공식 발표·일정·수치 확인 후 후속 글 작성 권장')
+        selectable=picks+followups
+        if selectable:
+            choices={r['keyword']:r for r in selectable}
+            def quick_label(k):
+                r=choices[k]
+                return ('[후속 검토] ' if r.get('followup_review') else '[신규 후보] ')+r.get('display_topic',k)
+            chosen_quick=st.selectbox('작성할 추천 주제',list(choices),format_func=quick_label,key='quick_topic')
+            pick=choices[chosen_quick]
             st.subheader('③ 출처 확인 및 작업지')
+            if pick.get('followup_review'):
+                st.warning('기존 글에 없던 새 사실을 원문에서 확인하고 메모하세요. 확인되지 않으면 재발행하지 않는 것을 권장합니다.')
             for j,a in enumerate(audit(pick['articles'],asof,demo=demo_mode)[:8],1):
                 st.write(a['title']); st.caption(a['kind']+' · '+a['date_label'])
                 if not demo_mode and safe_url(a['url']): st.link_button(f'통합 원문 {j}',a['url'])
@@ -160,6 +184,7 @@ if 'radar' in st.session_state:
                 st.caption(f'6시간 {r["recent"]}건 | 48시간 {r["total"]}건 | 출처 도메인 {r["hosts"]}개'+(' | 기존 글 중복 의심' if r['duplicate'] else ''))
                 if r.get('source_title'): st.caption('원문 제목: '+r['source_title'])
                 if r.get('evidence_label'): st.caption(r['evidence_label'])
+                if r.get('ambiguous_actor'): st.caption('여러 대상의 기사 혼합 가능성 · 신규 추천에서 제외')
                 with st.expander('검색 결과 및 확인 근거'):
                     for j,a in enumerate(r['articles'][:6],1):
                         st.write(a['title']); st.caption(f'{a["date"]:%m/%d %H:%M} KST · {a["host"]}')

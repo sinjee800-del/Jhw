@@ -21,6 +21,11 @@ class RecommendTests(unittest.TestCase):
     def test_categories(self):
         self.assertEqual(category('국민연금 인상'),'생활경제')
         self.assertEqual(category('GPU 수요'),'산업·기업')
+        self.assertEqual(category('대학 등록금 인상'),'생활경제')
+        self.assertEqual(category('한국은행 지방 이전 반발'),'고용·정책')
+        self.assertEqual(category('공공기관 이전'),'고용·정책')
+        r=dict(row('이전 반발',50),source_title='한국은행 지방 이전 반발')
+        self.assertEqual(recommendations([r])[0]['category'],'고용·정책')
     def test_brief(self):
         r=recommendations([row('환율',60)])[0]
         self.assertIn('조회수 예측 아님',brief(r))

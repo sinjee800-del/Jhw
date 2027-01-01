@@ -53,7 +53,7 @@ h2{font-size:1.3rem!important}
 @media(max-width:600px){.block-container{padding-left:1rem;padding-right:1rem;padding-top:2.35rem}
 h2{font-size:1.19rem!important}.mi-title{font-size:1.06rem}.mi-meta{gap:.15rem .5rem}}
 </style>""",unsafe_allow_html=True)
-st.caption('MARKET INSIGHT · 키워드 레이더 V2.7')
+st.caption('MARKET INSIGHT · 키워드 레이더 V2.8')
 st.title('마켓 인사이트')
 pages={'오늘의 통합 작업실':'오늘의 글감','크리에이터 어드바이저 분석':'트렌드',
        '내 블로그 성과':'내 블로그','시리즈 글감':'시리즈','상세 분석 도구':'분석 도구'}
@@ -217,6 +217,7 @@ if page=='내 블로그 성과':
     keywords_file=st.file_uploader('유입 CSV 파일 (keyword,keyword_visits)',type=['csv'],key=f"perf_keywords_csv_{st.session_state.get('performance_upload_epoch',0)}")
     st.caption('입력 또는 업로드 중 하나씩 사용합니다. 제목이 길면 화면에서 확인되는 핵심 주제만 입력해도 됩니다. 순위·비율은 횟수로 입력하지 마세요.')
     st.caption('세션에서만 사용합니다. 공개 앱에 개인 통계나 민감한 정보를 입력하지 마세요.')
+    st.caption('운영 대시보드에서 선택일 인기 글 CSV를 저장했다면, 같은 집계 시작·종료 날짜를 지정하고 게시물 CSV에 불러오세요. 화면에서 잘린 제목은 요약 제목으로 유지됩니다.')
     if st.button('성과 저장 및 추천에 반영',type='primary',use_container_width=True,key='perf_apply'):
         try:
             if end<start: raise ValueError('종료일이 시작일보다 빠릅니다.')
@@ -509,6 +510,22 @@ if 'radar' in st.session_state:
             st.caption('뉴스 기획점수와 선택한 내 블로그 입력 성과에 따른 추천입니다. 실제 검색량이나 조회수 예측이 아닙니다.')
             for i,row in enumerate(picks,1):
                 render_recommendation(row,i,demo_mode)
+        if not demo_mode and picks:
+            # Share only editorial candidates; never transfer API keys or private blog stats.
+            export_choices=[]
+            seen_titles=set()
+            for row in picks[:10]:
+                title=str(row.get('display_topic') or row.get('keyword') or '').strip()[:160]
+                if not title or title in seen_titles or row.get('duplicate'):
+                    continue
+                valid_urls=[safe_url(item.get('url','')) for item in row.get('articles',[])]
+                link=next((u for u in valid_urls if u),'')
+                export_choices.append({'title':title,'url':link,'date':asof.date().isoformat()})
+                seen_titles.add(title)
+            if export_choices:
+                exchange={'schema':'market-insight-ideas-v1','items':export_choices}
+                st.download_button('운영 대시보드용 추천 글감 JSON 저장',json.dumps(exchange,ensure_ascii=False,indent=2),file_name='market_insight_ideas.json',mime='application/json',key='export_dashboard_ideas')
+                st.caption('대시보드 홈·관리의 추천 글감 JSON 불러오기로 가져오세요. 발행 전 검증 필요. API 키와 개인 통계는 포함하지 않습니다.')
         if followups:
             st.subheader('기존 글 후속 이슈')
             st.caption('기존 공개 글 또는 직접 입력 제목과 관련된 이슈입니다. 새 사실이 확인된 것은 아닙니다.')
